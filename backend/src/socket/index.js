@@ -1,5 +1,4 @@
 import { Server } from 'socket.io';
-import config from '../config/index.js';
 import { isCorsOriginAllowed } from '../config/cors.js';
 import { resolveSocketAuth } from './auth.js';
 import { ROOM } from './rooms.js';
@@ -74,6 +73,19 @@ export function emitLiveScoreUpdate(payload) {
   if (!io) return;
   io.to(ROOM.liveAll).emit('live:score', payload);
   io.to(ROOM.match(payload.matchId)).emit('live:score', payload);
+}
+
+// Score prediction feed (public app)
+export function emitFeedChanged() {
+  io?.to(ROOM.liveAll).emit('feed:changed');
+}
+
+export function emitFeedMatch(match) {
+  io?.to(ROOM.liveAll).emit('feed:match', match);
+}
+
+export function emitFeedGoal(goal) {
+  io?.to(ROOM.liveAll).emit('feed:goal', goal);
 }
 
 export function emitStandingsUpdate(payload) {

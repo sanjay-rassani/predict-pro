@@ -21,14 +21,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
 
   useEffect(() => {
-    const stored = localStorage.getItem('admin_email');
-    if (getToken() && stored) setEmail(stored);
-    setIsReady(true);
+    // Browser storage is not available while the page is pre-rendered, so read it afterwards.
+    const timer = setTimeout(() => {
+      const stored = localStorage.getItem('admin_email');
+      if (getToken() && stored) setEmail(stored);
+      setIsReady(true);
+    }, 0);
+    return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
     if (!isReady) return;
-    const isLogin = pathname === '/login';
+    const isLogin = pathname.startsWith('/login');
     if (!getToken() && !isLogin) router.replace('/login');
     if (getToken() && isLogin) router.replace('/dashboard');
   }, [isReady, pathname, router]);

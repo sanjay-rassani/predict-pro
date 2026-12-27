@@ -11,10 +11,13 @@ import adminRoutes from './admin/routes.js';
 import userRoutes from './users/routes.js';
 import analyticsRoutes from './analytics/routes.js';
 import notificationRoutes from './notifications/routes.js';
+import { adminScoreRoutes, feedRoutes } from './scores/routes.js';
+import config from './config/index.js';
 import pool from './db/pool.js';
 
 export function createApp() {
   const app = express();
+  if (config.trustProxy) app.set('trust proxy', 1);
 
   app.use(
     cors({
@@ -35,13 +38,18 @@ export function createApp() {
   });
 
   app.use('/auth', authRoutes);
-  app.use('/matches', matchRoutes);
-  app.use('/predictions', predictionRoutes);
-  app.use('/news', newsRoutes);
+  app.use('/feed', feedRoutes);
+  app.use('/admin/scores', adminScoreRoutes);
   app.use('/admin', adminRoutes);
-  app.use('/users', userRoutes);
-  app.use('/analytics', analyticsRoutes);
-  app.use('/notifications', notificationRoutes);
+
+  if (config.legacyFeatures) {
+    app.use('/matches', matchRoutes);
+    app.use('/predictions', predictionRoutes);
+    app.use('/news', newsRoutes);
+    app.use('/users', userRoutes);
+    app.use('/analytics', analyticsRoutes);
+    app.use('/notifications', notificationRoutes);
+  }
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Not found' });

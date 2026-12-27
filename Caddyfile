@@ -1,0 +1,10 @@
+{$API_DOMAIN} {
+	encode gzip
+	reverse_proxy backend:3001
+}
+
+{$ADMIN_DOMAIN} {
+	encode gzip
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy admin:3000
+}

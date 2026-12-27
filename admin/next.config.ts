@@ -1,7 +1,8 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Free hosting serves the dashboard as plain files, so it never goes to sleep.
+  ...(process.env.STATIC_EXPORT === 'true' && { output: 'export', trailingSlash: true }),
 };
 
 export default nextConfig;

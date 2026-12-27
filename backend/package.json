@@ -11,7 +11,7 @@
     "migrate:down": "node scripts/migrate.js down",
     "seed": "node scripts/seed.js",
     "seed:demo": "node scripts/seed-demo-data.js",
-    "test": "node --test --test-concurrency=1 test/**/*.test.js",
+    "test": "LEGACY_FEATURES=true LIVE_DEMO_MODE=true DATABASE_URL=${TEST_DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/predict_pro_test} node --test --test-concurrency=1 test/**/*.test.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",

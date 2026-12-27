@@ -1,57 +1,43 @@
 'use client';
 
 import { useState } from 'react';
+import { Brand } from '@/components/admin-shell';
+import { Button, ErrorNote, fieldClass } from '@/components/ui';
 import { useAuth } from '@/lib/auth-context';
-import { Button, Input } from '@/components/ui';
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const [email, setEmail] = useState('admin@predictpro.local');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
+    setBusy(true);
     try {
-      await login(email, password);
+      await login(email.trim(), password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
-    } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-950 px-4">
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-sm rounded-xl border border-zinc-800 bg-zinc-900/80 p-8"
-      >
-        <h1 className="text-2xl font-bold text-[#6A0DAD]">Predict Pro</h1>
-        <p className="mt-1 text-sm text-zinc-400">Admin sign in</p>
-
-        <div className="mt-6 space-y-4">
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Email</label>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Password</label>
-            <Input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </div>
-          {error && <p className="text-sm text-red-400">{error}</p>}
-          <Button type="submit" className="w-full" disabled={loading}>
-            {loading ? 'Signing in…' : 'Sign in'}
-          </Button>
-        </div>
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <form onSubmit={submit} className="w-full max-w-sm rounded-xl border border-line bg-panel/90 p-7">
+        <Brand subtitle="Admin sign in" />
+        <label className="mt-6 block text-sm text-muted">
+          Email
+          <input className={`${fieldClass} mt-1`} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label className="mt-4 block text-sm text-muted">
+          Password
+          <input className={`${fieldClass} mt-1`} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <Button type="submit" className="mt-6 w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
       </form>
     </div>
   );

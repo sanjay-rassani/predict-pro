@@ -1,85 +1,81 @@
-import type { ReactNode } from 'react';
+'use client';
 
-export function StatCard({ label, value }: { label: string; value: number }) {
+import { useEffect, type ReactNode } from 'react';
+import { Icon, type IconName } from './icons';
+
+export function Panel({ children, className = '', id }: { children: ReactNode; className?: string; id?: string }) {
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/80 p-5">
-      <p className="text-sm text-zinc-400">{label}</p>
-      <p className="mt-2 text-3xl font-semibold text-white">{value}</p>
+    <section id={id} className={`rounded-xl border border-line bg-panel/90 ${className}`}>{children}</section>
+  );
+}
+
+export function PanelTitle({ icon, children, action }: { icon?: IconName; children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
+        {icon && <Icon name={icon} className="size-5 text-blue-400" />}
+        {children}
+      </h2>
+      {action}
     </div>
   );
 }
 
+const variants = {
+  primary: 'bg-brand text-white hover:bg-blue-500',
+  secondary: 'border border-line bg-raised text-white hover:border-blue-500',
+  danger: 'bg-live text-white hover:bg-red-500',
+};
+
 export function Button({
-  children,
   variant = 'primary',
   className = '',
   ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
-}) {
-  const variants = {
-    primary: 'bg-[#6A0DAD] hover:bg-[#5a0b94] text-white',
-    secondary: 'bg-zinc-800 hover:bg-zinc-700 text-white',
-    danger: 'bg-red-900/80 hover:bg-red-800 text-red-100',
-    ghost: 'bg-transparent hover:bg-zinc-800 text-zinc-300',
-  };
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof variants }) {
   return (
     <button
-      className={`rounded-lg px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+export function IconButton({
+  icon,
+  label,
+  danger,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; label: string; danger?: boolean }) {
+  return (
+    <button
+      aria-label={label}
+      title={label}
+      className={`rounded-md border border-line bg-raised p-1.5 transition hover:border-blue-500 disabled:opacity-30 ${danger ? 'text-red-400' : 'text-slate-200'}`}
       {...props}
     >
-      {children}
+      <Icon name={icon} className="size-4" />
     </button>
   );
 }
 
-export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-[#6A0DAD] focus:outline-none"
-      {...props}
-    />
-  );
-}
+export const fieldClass =
+  'w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-white placeholder:text-muted focus:border-blue-500 focus:outline-none';
 
-export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <select
-      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-[#6A0DAD] focus:outline-none"
-      {...props}
-    />
-  );
-}
-
-export function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return (
-    <textarea
-      className="w-full rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder:text-zinc-500 focus:border-[#6A0DAD] focus:outline-none"
-      {...props}
-    />
-  );
-}
-
-export function Modal({
-  open,
-  title,
-  onClose,
-  children,
-}: {
-  open: boolean;
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-zinc-800 bg-zinc-950 p-6 shadow-xl">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-white">{title}</h2>
-          <button onClick={onClose} className="text-zinc-400 hover:text-white">
-            ✕
-          </button>
+          <IconButton icon="cross" label="Close" onClick={onClose} />
         </div>
         {children}
       </div>
@@ -87,79 +83,45 @@ export function Modal({
   );
 }
 
-export function PageHeader({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="mb-6">
-      <h1 className="text-2xl font-semibold text-white">{title}</h1>
-      {subtitle && <p className="mt-1 text-sm text-zinc-400">{subtitle}</p>}
-    </div>
-  );
-}
-
-export function Badge({ children, tone = 'default' }: { children: ReactNode; tone?: string }) {
-  const tones: Record<string, string> = {
-    default: 'bg-zinc-800 text-zinc-300',
-    success: 'bg-green-900/50 text-green-300',
-    warning: 'bg-amber-900/50 text-amber-300',
-    danger: 'bg-red-900/50 text-red-300',
-    purple: 'bg-[#6A0DAD]/30 text-purple-200',
-  };
-  return (
-    <span className={`inline rounded-full px-2 py-0.5 text-xs font-medium ${tones[tone] ?? tones.default}`}>
-      {children}
-    </span>
-  );
-}
-
-export function LoadingState({ message = 'Loading…' }: { message?: string }) {
-  return (
-    <div className="flex items-center justify-center py-16 text-sm text-zinc-500">
-      <span className="mr-2 inline-block h-4 w-4 animate-spin rounded-full border-2 border-zinc-600 border-t-[#6A0DAD]" />
-      {message}
-    </div>
-  );
-}
-
-export function EmptyState({ message }: { message: string }) {
-  return <p className="py-16 text-center text-sm text-zinc-500">{message}</p>;
-}
-
-export function ErrorState({
+export function ConfirmModal({
+  title,
   message,
-  onRetry,
+  confirmLabel,
+  busy,
+  error,
+  onConfirm,
+  onClose,
 }: {
+  title: string;
   message: string;
-  onRetry?: () => void;
+  confirmLabel: string;
+  busy: boolean;
+  error: string;
+  onConfirm: () => void;
+  onClose: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-red-900/50 bg-red-950/30 p-6 text-center">
-      <p className="text-sm text-red-300">{message}</p>
-      {onRetry && (
-        <Button variant="secondary" className="mt-4" onClick={onRetry}>
-          Retry
+    <Modal title={title} onClose={onClose}>
+      <p className="text-sm text-slate-300">{message}</p>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button variant="danger" onClick={onConfirm} disabled={busy}>
+          {busy ? 'Deleting…' : confirmLabel}
         </Button>
-      )}
-    </div>
+      </div>
+    </Modal>
   );
 }
 
-export function AsyncState({
-  loading,
-  error,
-  empty,
-  emptyMessage = 'Nothing here yet',
-  onRetry,
-  children,
-}: {
-  loading?: boolean;
-  error?: string;
-  empty?: boolean;
-  emptyMessage?: string;
-  onRetry?: () => void;
-  children: ReactNode;
-}) {
-  if (loading) return <LoadingState />;
-  if (error) return <ErrorState message={error} onRetry={onRetry} />;
-  if (empty) return <EmptyState message={emptyMessage} />;
-  return <>{children}</>;
+export function ErrorNote({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="mt-3 rounded-lg border border-red-900 bg-red-950/50 px-3 py-2 text-sm text-red-300">
+      {children}
+    </p>
+  );
+}
+
+export function Note({ children }: { children: ReactNode }) {
+  return <p className="px-4 py-8 text-center text-sm text-muted">{children}</p>;
 }

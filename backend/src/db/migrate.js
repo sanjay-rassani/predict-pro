@@ -11,6 +11,7 @@ const MIGRATIONS = [
   { id: '002', up: '002_live_odds.up.sql', down: '002_live_odds.down.sql' },
   { id: '003', up: '003_device_tokens.up.sql', down: '003_device_tokens.down.sql' },
   { id: '004', up: '004_user_passwords.up.sql', down: '004_user_passwords.down.sql' },
+  { id: '005', up: '005_score_predictions.up.sql', down: '005_score_predictions.down.sql' },
 ];
 
 async function ensureMigrationsTable(client) {

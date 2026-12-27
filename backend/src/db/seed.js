@@ -76,6 +76,7 @@ export async function seedDummyUsers() {
 
 export async function seedAll() {
   await seedAdmin();
+  if (!config.legacyFeatures) return;
   await seedDemoUsers();
   await seedDummyUsers();
 }

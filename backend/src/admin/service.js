@@ -173,6 +173,7 @@ export async function listSignalHistory(filters = {}) {
 export function getApiHealth() {
   return {
     apiFootballConfigured: Boolean(config.apiFootballKey),
+    liveDemoMode: config.liveDemoMode,
     apiUsage: apiFootball.getApiUsage(),
   };
 }

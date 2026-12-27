@@ -1,0 +1,57 @@
+# Free test hosting on Render. In Render: New > Blueprint, then choose this repository.
+# Values marked "sync: false" are asked for in Render and are never stored in git.
+services:
+  - type: web
+    name: football-predictions-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: API_FOOTBALL_KEY
+        sync: false
+      - key: CORS_ORIGINS # addresses of the dashboard and web app below, separated by a comma
+        sync: false
+
+  - type: web
+    name: football-predictions-admin
+    runtime: static
+    rootDir: admin
+    buildCommand: npm ci --include=dev && npm run build
+    staticPublishPath: ./out
+    envVars:
+      - key: STATIC_EXPORT
+        value: 'true'
+      - key: NEXT_PUBLIC_API_URL # address of the API above
+        sync: false
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+
+  # The app in a browser, for testing on an iPhone without an Apple developer account.
+  - type: web
+    name: football-predictions-app
+    runtime: static
+    rootDir: mobile
+    buildCommand: >-
+      git clone --depth 1 -b 3.44.0 https://github.com/flutter/flutter.git /tmp/flutter &&
+      /tmp/flutter/bin/flutter build web --release --dart-define=API_BASE_URL=$API_BASE_URL
+    staticPublishPath: ./build/web
+    envVars:
+      - key: API_BASE_URL # address of the API above
+        sync: false

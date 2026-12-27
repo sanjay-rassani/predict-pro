@@ -1,67 +1,55 @@
-export type DashboardStats = {
-  todaysMatches: number;
-  liveMatches: number;
-  publishedPredictions: number;
-  pendingSignals: number;
-  premiumUsers: number;
+export type Side = 'home' | 'away';
+export type Phase = 'upcoming' | 'live' | 'finished' | 'called_off';
+export type Result = 'pending' | 'correct' | 'wrong' | 'void';
+export type Score = { home: number; away: number };
+
+export type MatchEvent = {
+  minute: number | null;
+  extra: number | null;
+  side: Side;
+  type: string;
+  detail: string;
+  player: string | null;
 };
 
 export type Match = {
   id: number;
-  home_team: string;
-  away_team: string;
-  league: string;
-  market: string | null;
-  match_datetime: string;
-  published: boolean;
-  home_score?: number;
-  away_score?: number;
-  match_status?: string;
+  league: { id: number; name: string; country: string | null; logo: string | null };
+  home: { name: string; logo: string | null };
+  away: { name: string; logo: string | null };
+  kickoff: string;
+  status: string;
+  phase: Phase;
+  minute: number | null;
+  score: Score | null;
+  prediction: (Score & { published: boolean; result: Result }) | null;
+  events?: MatchEvent[];
 };
 
-export type Prediction = {
-  id: number;
-  match_id: number;
-  type: string;
-  predicted_value: string;
-  odds: number | null;
-  confidence_score: number | null;
-  notes: string | null;
-  publish_status: string;
-  approval_status: string;
-  is_automated_signal: boolean;
-  result_status: string;
-  home_team?: string;
-  away_team?: string;
-  league?: string;
+export type Goal = {
+  matchId: number;
+  home: string;
+  away: string;
+  score: Score;
+  minute: number;
+  side: Side;
+  player: string | null;
+  at: string;
 };
 
-export type NewsArticle = {
-  id: number;
-  title: string;
-  body: string;
-  image_url: string | null;
-  category: string;
-  published: boolean;
-  created_at: string;
-};
+export type Stats = { matchesToday: number; correct: number; wrong: number; predictions: number };
 
 export type AdminSettings = {
-  notificationsEnabled: boolean;
   apiHealth: {
     apiFootballConfigured: boolean;
-    apiUsage: { requestCount: number; lastRequestAt: number | null };
+    liveDemoMode?: boolean;
+    apiUsage: {
+      requestCount: number;
+      lastRequestAt: number | null;
+      dailyLimit: number | null;
+      remaining: number | null;
+    };
   };
 };
 
-export type LoginResponse = {
-  token: string;
-  admin: { id: number; email: string };
-};
-
-export type AppUser = {
-  id: number;
-  email: string;
-  role: 'free' | 'premium';
-  created_at: string;
-};
+export type LoginResponse = { token: string; admin: { id: number; email: string } };

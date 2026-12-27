@@ -35,6 +35,11 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     throw new Error(formatFetchError(err));
   }
 
+  if (res.status === 401 && token) {
+    // The session expired: go back to the login page.
+    clearToken();
+    window.location.href = '/login';
+  }
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(parseApiErrorBody(err, res.statusText));
@@ -42,19 +47,4 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
-}
-
-export async function downloadCsv(path: string, filename: string) {
-  const token = getToken();
-  const res = await fetch(`${API_URL}${path}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
-  if (!res.ok) throw new Error('Export failed');
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }

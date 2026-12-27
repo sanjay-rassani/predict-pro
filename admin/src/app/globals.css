@@ -1,9 +1,18 @@
 @import 'tailwindcss';
 
-:root {
-  --accent: #6a0dad;
+@theme {
+  --color-page: #030a1c;
+  --color-panel: #081530;
+  --color-raised: #0d1f42;
+  --color-line: #1a3565;
+  --color-brand: #2563eb;
+  --color-muted: #8ea3c7;
+  --color-live: #dc2626;
 }
 
 body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
+  background: radial-gradient(ellipse at top, #0a1f4a 0%, var(--color-page) 55%) fixed;
+  background-color: var(--color-page);
+  color-scheme: dark;
 }

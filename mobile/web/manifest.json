@@ -1,6 +1,6 @@
 {
-    "name": "predict_pro",
-    "short_name": "predict_pro",
+    "name": "Football Predictions",
+    "short_name": "Predictions",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

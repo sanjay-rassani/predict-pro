@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Predict Pro Admin',
-  description: 'Admin dashboard for Predict Pro',
+  title: 'Football Predictions Admin',
+  description: 'Private admin dashboard',
 };
 
 export default function RootLayout({
@@ -25,7 +25,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full`}>
-      <body className="min-h-full bg-zinc-950 text-zinc-100 antialiased">
+      <body className="min-h-full text-slate-100 antialiased">
         <AuthProvider>{children}</AuthProvider>
       </body>
     </html>

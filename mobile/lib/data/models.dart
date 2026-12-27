@@ -1,0 +1,197 @@
+enum Phase { upcoming, live, finished, calledOff }
+
+enum Outcome { pending, correct, wrong, calledOff }
+
+class Score {
+  const Score(this.home, this.away);
+  final int home;
+  final int away;
+
+  static Score? parse(dynamic json) =>
+      json == null ? null : Score(json['home'] as int, json['away'] as int);
+
+  @override
+  String toString() => '$home - $away';
+}
+
+class Team {
+  const Team(this.name, this.logo);
+  final String name;
+  final String? logo;
+
+  factory Team.fromJson(Map<String, dynamic> json) =>
+      Team(json['name'] as String, json['logo'] as String?);
+}
+
+class League {
+  const League({required this.id, required this.name, this.country, this.logo});
+  final int id;
+  final String name;
+  final String? country;
+  final String? logo;
+}
+
+enum EventKind { goal, yellowCard, redCard, substitution, other }
+
+class MatchEvent {
+  const MatchEvent({
+    required this.minute,
+    this.extra,
+    required this.isHome,
+    required this.kind,
+    required this.detail,
+    this.player,
+    this.assist,
+  });
+  final int minute;
+  final int? extra;
+  final bool isHome;
+  final EventKind kind;
+  final String detail;
+  final String? player;
+  final String? assist;
+
+  String get clock => extra == null ? "$minute'" : "$minute+$extra'";
+
+  factory MatchEvent.fromJson(Map<String, dynamic> json) {
+    final type = (json['type'] as String? ?? '').toLowerCase();
+    final detail = json['detail'] as String? ?? '';
+    final noGoal = detail == 'Missed Penalty' || json['shootout'] == true;
+    return MatchEvent(
+      minute: json['minute'] as int? ?? 0,
+      extra: json['extra'] as int?,
+      isHome: json['side'] == 'home',
+      kind: switch (type) {
+        'goal' when !noGoal => EventKind.goal,
+        'card' => detail.toLowerCase().contains('red') ? EventKind.redCard : EventKind.yellowCard,
+        'subst' => EventKind.substitution,
+        _ => EventKind.other,
+      },
+      detail: detail,
+      player: json['player'] as String?,
+      assist: json['assist'] as String?,
+    );
+  }
+}
+
+class Match {
+  const Match({
+    required this.id,
+    required this.league,
+    required this.home,
+    required this.away,
+    required this.kickoff,
+    required this.status,
+    required this.phase,
+    this.minute,
+    this.extraMinute,
+    this.score,
+    this.halftime,
+    required this.prediction,
+    required this.outcome,
+    this.events = const [],
+  });
+  final int id;
+  final League league;
+  final Team home;
+  final Team away;
+  final DateTime kickoff;
+  final String status;
+  final Phase phase;
+  final int? minute;
+  final int? extraMinute;
+  final Score? score;
+  final Score? halftime;
+  final Score prediction;
+  final Outcome outcome;
+  final List<MatchEvent> events;
+
+  bool get isLive => phase == Phase.live;
+
+  String get clock {
+    if (status == 'HT') return 'HT';
+    return extraMinute == null ? "${minute ?? 0}'" : "$minute+$extraMinute'";
+  }
+
+  factory Match.fromJson(Map<String, dynamic> json) {
+    final league = json['league'] as Map<String, dynamic>;
+    final prediction = json['prediction'] as Map<String, dynamic>;
+    return Match(
+      id: json['id'] as int,
+      league: League(
+        id: league['id'] as int? ?? 0,
+        name: league['name'] as String,
+        country: league['country'] as String?,
+        logo: league['logo'] as String?,
+      ),
+      home: Team.fromJson(json['home'] as Map<String, dynamic>),
+      away: Team.fromJson(json['away'] as Map<String, dynamic>),
+      kickoff: DateTime.parse(json['kickoff'] as String).toLocal(),
+      status: json['status'] as String,
+      phase: switch (json['phase']) {
+        'live' => Phase.live,
+        'finished' => Phase.finished,
+        'called_off' => Phase.calledOff,
+        _ => Phase.upcoming,
+      },
+      minute: json['minute'] as int?,
+      extraMinute: json['extraMinute'] as int?,
+      score: Score.parse(json['score']),
+      halftime: Score.parse(json['halftime']),
+      prediction: Score(prediction['home'] as int, prediction['away'] as int),
+      outcome: switch (prediction['result']) {
+        'correct' => Outcome.correct,
+        'wrong' => Outcome.wrong,
+        'void' => Outcome.calledOff,
+        _ => Outcome.pending,
+      },
+      events: [
+        for (final e in json['events'] as List? ?? [])
+          MatchEvent.fromJson(Map<String, dynamic>.from(e as Map)),
+      ],
+    );
+  }
+}
+
+class Goal {
+  const Goal({
+    required this.matchId,
+    required this.home,
+    required this.away,
+    required this.score,
+    required this.minute,
+    required this.isHome,
+    this.player,
+    required this.at,
+  });
+  final int matchId;
+  final String home;
+  final String away;
+  final Score score;
+  final int? minute;
+  final bool isHome;
+  final String? player;
+  final DateTime at;
+
+  String get scoreline => '$home $score $away';
+  String get scorer => "${player ?? (isHome ? home : away)} scored${minute == null ? '' : " at $minute'"}";
+
+  factory Goal.fromJson(Map<String, dynamic> json) => Goal(
+    matchId: json['matchId'] as int,
+    home: json['home'] as String,
+    away: json['away'] as String,
+    score: Score.parse(json['score'])!,
+    minute: json['minute'] as int?,
+    isHome: json['side'] == 'home',
+    player: json['player'] as String?,
+    // Goals pushed live have no time: they happened now.
+    at: json['at'] == null ? DateTime.now() : DateTime.parse(json['at'] as String).toLocal(),
+  );
+}
+
+class Accuracy {
+  const Accuracy(this.correct, this.wrong, this.percent);
+  final int correct;
+  final int wrong;
+  final int? percent;
+}

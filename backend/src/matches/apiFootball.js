@@ -1,8 +1,22 @@
+import net from 'net';
 import config from '../config/index.js';
 import { AppError } from '../utils/errors.js';
 
+// Node drops a connection attempt after 250 ms by default, too short for some networks.
+net.setDefaultAutoSelectFamilyAttemptTimeout(3_000);
+
 let requestCount = 0;
 let lastRequestAt = 0;
+// Daily allowance as reported by the API, null until the first response.
+let dailyLimit = null;
+let remaining = null;
+
+function readAllowance(headers) {
+  const limit = headers.get('x-ratelimit-requests-limit');
+  const left = headers.get('x-ratelimit-requests-remaining');
+  if (limit !== null) dailyLimit = Number(limit);
+  if (left !== null) remaining = Number(left);
+}
 
 async function throttle() {
   const now = Date.now();
@@ -14,7 +28,7 @@ async function throttle() {
 }
 
 export function getApiUsage() {
-  return { requestCount, lastRequestAt: lastRequestAt || null };
+  return { requestCount, lastRequestAt: lastRequestAt || null, dailyLimit, remaining };
 }
 
 export async function apiFootballFetch(path, params = {}) {
@@ -31,11 +45,18 @@ export async function apiFootballFetch(path, params = {}) {
     }
   });
 
-  const response = await fetch(url, {
-    headers: {
-      'x-apisports-key': config.apiFootballKey,
-    },
-  });
+  const send = () =>
+    fetch(url, {
+      headers: { 'x-apisports-key': config.apiFootballKey },
+      signal: AbortSignal.timeout(15_000),
+    });
+  let response;
+  try {
+    response = await send().catch(send);
+  } catch {
+    throw new AppError(502, 'API-Football could not be reached');
+  }
+  readAllowance(response.headers);
 
   if (!response.ok) {
     throw new AppError(502, `API-Football error: ${response.status} ${response.statusText}`);

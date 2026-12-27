@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Predict Pro — mobile app runner/builder (Linux / macOS)
+# Football Predictions — mobile app runner/builder (Linux / macOS)
 #
 # Usage:
 #   ./run.sh                 # interactive: pick a target
 #   ./run.sh chrome          # run in Chrome (web)
 #   ./run.sh android         # run on Android emulator/device
 #   ./run.sh apk             # build a release APK (share this file with clients)
-#   ./run.sh <target> <API_HOST>   # override backend host, e.g. 192.168.1.20
+#   ./run.sh <target> <API_HOST>   # override backend host, e.g. 192.168.1.20 or https://api.example.com
 #
 # The backend must already be running (./start.sh in the project root).
 set -euo pipefail
@@ -51,8 +51,11 @@ if [ -z "$API_HOST" ]; then
   if [ "$TARGET" = "android" ]; then API_HOST="10.0.2.2"; else API_HOST="localhost"; fi
 fi
 
-API_BASE="http://${API_HOST}:3001"
-DEFINES="--dart-define=API_BASE_URL=${API_BASE} --dart-define=WS_BASE_URL=${API_BASE}"
+case "$API_HOST" in
+  http://*|https://*) API_BASE="$API_HOST" ;;
+  *) API_BASE="http://${API_HOST}:3001" ;;
+esac
+DEFINES="--dart-define=API_BASE_URL=${API_BASE}"
 
 info "Fetching Dart packages…"
 flutter pub get

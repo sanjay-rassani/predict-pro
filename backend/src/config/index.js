@@ -10,9 +10,22 @@ function required(name, fallback) {
   return value;
 }
 
+const nodeEnv = process.env.NODE_ENV || 'development';
+if (nodeEnv === 'production') {
+  for (const name of ['JWT_SECRET', 'ADMIN_EMAIL', 'ADMIN_PASSWORD']) {
+    const value = process.env[name] ?? '';
+    if (!value || value === 'admin123' || /change-(me|in-production)/.test(value)) {
+      throw new Error(`Set a private ${name} before running in production`);
+    }
+  }
+}
+
 const config = {
   port: Number(process.env.PORT) || 3001,
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
+  // Earlier scope (1X2, signals, news, app users). Off: its public routes also expose drafts.
+  legacyFeatures: process.env.LEGACY_FEATURES === 'true',
+  trustProxy: process.env.TRUST_PROXY === 'true',
   databaseUrl: required(
     'DATABASE_URL',
     'postgresql://postgres:postgres@localhost:5432/predict_pro',
