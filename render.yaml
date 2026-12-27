@@ -5,6 +5,7 @@ services:
     name: football-predictions-api
     runtime: node
     plan: free
+    region: ohio # same place as the Neon database, cannot be changed later
     rootDir: backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
