@@ -1,7 +1,13 @@
+import config from '../config/index.js';
 import pool from '../db/pool.js';
+import { ID_BASE } from './demoFixtures.js';
 import { phaseOf } from './status.js';
 
-export const SELECT_MATCH = `
+/** SQL condition: demo matches only in demo mode, real matches only outside it. */
+export const inCurrentMode = () =>
+  `COALESCE(m.external_api_id, 0) ${config.liveDemoMode ? '>=' : '<'} ${ID_BASE}`;
+
+const SELECT_MATCH = `
   SELECT m.id, m.external_api_id, m.home_team, m.away_team, m.league, m.league_id,
          m.market AS country, m.league_logo_url, m.country_flag_url, m.match_datetime,
          ls.home_score, ls.away_score, ls.current_minute, ls.extra_minute, ls.match_status,
@@ -13,6 +19,8 @@ export const SELECT_MATCH = `
   FROM matches m
   LEFT JOIN live_scores ls ON ls.match_id = m.id
   LEFT JOIN score_predictions sp ON sp.match_id = m.id`;
+
+export const selectMatch = (where) => `${SELECT_MATCH} WHERE ${inCurrentMode()} AND (${where})`;
 
 function judge(row, phase) {
   if (phase !== 'finished') return phase === 'called_off' ? 'void' : 'pending';
@@ -88,7 +96,7 @@ export function isGoal(event) {
 
 export async function findMatches(where, params, options) {
   const { rows } = await pool.query(
-    `${SELECT_MATCH} WHERE ${where} ORDER BY m.match_datetime, m.id`,
+    `${selectMatch(where)} ORDER BY m.match_datetime, m.id`,
     params,
   );
   return rows.map((row) => toMatch(row, options));

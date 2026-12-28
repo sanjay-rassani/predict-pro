@@ -3,7 +3,7 @@ import config from '../config/index.js';
 import pool from '../db/pool.js';
 import { getApiUsage } from '../matches/apiFootball.js';
 import { fetchByIds, fetchLive } from './provider.js';
-import { saveFixture } from './repository.js';
+import { inCurrentMode, saveFixture } from './repository.js';
 import { publishChange } from './service.js';
 import { CALLED_OFF, FINISHED } from './status.js';
 
@@ -44,7 +44,8 @@ async function watchedMatches() {
      FROM score_predictions sp
      JOIN matches m ON m.id = sp.match_id
      LEFT JOIN live_scores ls ON ls.match_id = m.id
-     WHERE m.match_datetime BETWEEN NOW() - INTERVAL '3 days' AND NOW() + INTERVAL '1 day'`,
+     WHERE ${inCurrentMode()}
+       AND m.match_datetime BETWEEN NOW() - INTERVAL '3 days' AND NOW() + INTERVAL '1 day'`,
   );
   return rows
     .map((r) => ({

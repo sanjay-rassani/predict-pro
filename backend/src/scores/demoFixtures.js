@@ -128,7 +128,8 @@ const PLAN = [
 ];
 
 const DAY_MS = 86_400_000;
-const ID_BASE = 9_000_000_000;
+// Far above real API-Football ids, so demo and real matches can share a table.
+export const ID_BASE = 9_000_000_000;
 const media = (kind, id) => `https://media.api-sports.io/football/${kind}/${id}.png`;
 
 function clock(kickoff, now) {

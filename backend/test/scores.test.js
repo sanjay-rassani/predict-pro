@@ -7,8 +7,8 @@ import { migrateUp } from '../src/db/migrate.js';
 import { seedAdmin } from '../src/db/seed.js';
 import pool from '../src/db/pool.js';
 import config from '../src/config/index.js';
-import { demoFixturesByDay } from '../src/scores/demoFixtures.js';
-import { activeMsLeftToday, nextDelay } from '../src/scores/poller.js';
+import { demoFixturesByDay, ID_BASE } from '../src/scores/demoFixtures.js';
+import { activeMsLeftToday, nextDelay, pollOnce } from '../src/scores/poller.js';
 import { saveFixture } from '../src/scores/repository.js';
 import { publishChange } from '../src/scores/service.js';
 
@@ -37,6 +37,7 @@ function fixture(
 }
 
 describe('Score predictions', () => {
+  const demoMode = config.liveDemoMode;
   let server;
   let token;
   const admin = (method, path) =>
@@ -54,10 +55,12 @@ describe('Score predictions', () => {
       .send({ email: config.adminEmail, password: config.adminPassword });
     token = login.body.token;
   });
-  beforeEach(() =>
-    pool.query('TRUNCATE matches, fixture_syncs, score_predictions RESTART IDENTITY CASCADE'),
-  );
+  beforeEach(async () => {
+    config.liveDemoMode = false; // the fixtures below have real ids
+    await pool.query('TRUNCATE matches, fixture_syncs, score_predictions RESTART IDENTITY CASCADE');
+  });
   after(async () => {
+    config.liveDemoMode = demoMode;
     await new Promise((resolve) => server.close(resolve));
     await pool.end();
   });
@@ -236,14 +239,60 @@ describe('Score predictions', () => {
   });
 
   it('downloads a day once and then uses the saved copy', async () => {
+    config.liveDemoMode = true;
     const day = new Date(Date.now() + 48 * HOUR).toISOString().slice(0, 10);
     const path = `/fixtures?from=${day}T00:00:00Z&to=${day}T23:59:59Z`;
     assert.ok((await admin('get', path)).body.data.length > 5);
-    const { rows: first } = await pool.query('SELECT synced_at FROM fixture_syncs');
+    const saved = async () => (await pool.query('SELECT MAX(updated_at) AS at FROM matches')).rows;
+    const first = await saved();
     await admin('get', path);
-    const { rows: second } = await pool.query('SELECT synced_at FROM fixture_syncs');
-    assert.equal(first.length, 1);
-    assert.deepEqual(first, second);
+    assert.deepEqual(await saved(), first);
+    assert.equal((await pool.query('SELECT 1 FROM fixture_syncs')).rowCount, 0);
+  });
+
+  it('keeps demo and real matches apart, and deletes neither', async () => {
+    const ids = {};
+    for (const [mode, apiId] of [
+      ['real', 1],
+      ['demo', ID_BASE + 1],
+    ]) {
+      config.liveDemoMode = mode === 'demo';
+      ids[mode] = (await saveFixture(fixture(apiId))).matchId;
+      const saved = await admin('put', `/predictions/${ids[mode]}`).send({ home: 1, away: 0 });
+      assert.equal(saved.status, 200);
+    }
+    for (const [mode, other] of [
+      ['demo', 'real'],
+      ['real', 'demo'],
+    ]) {
+      config.liveDemoMode = mode === 'demo';
+      assert.deepEqual(
+        (await feed()).map((m) => m.id),
+        [ids[mode]],
+      );
+      assert.equal((await admin('get', '/predictions')).body.data.length, 1);
+      assert.equal((await admin('get', `/stats?${range}`)).body.data.matchesToday, 1);
+      assert.equal((await request(server).get(`/feed/matches/${ids[other]}`)).status, 404);
+      assert.deepEqual(
+        (await pollOnce()).watched.map((m) => m.apiId),
+        [mode === 'demo' ? ID_BASE + 1 : 1],
+      );
+    }
+    config.liveDemoMode = true;
+    assert.equal((await admin('delete', '/predictions')).body.data.deleted, 1);
+    config.liveDemoMode = false;
+    assert.deepEqual(
+      (await feed()).map((m) => m.id),
+      [ids.real],
+    );
+  });
+
+  it('loads a demo day even when the real day was already downloaded', async () => {
+    const day = new Date(Date.now() + 72 * HOUR).toISOString().slice(0, 10);
+    await pool.query('INSERT INTO fixture_syncs (day, synced_at) VALUES ($1, NOW())', [day]);
+    config.liveDemoMode = true;
+    const list = await admin('get', `/fixtures?from=${day}T00:00:00Z&to=${day}T23:59:59Z`);
+    assert.ok(list.body.data.length > 5);
   });
 });
 
