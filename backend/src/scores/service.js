@@ -1,8 +1,17 @@
+import config from '../config/index.js';
 import pool from '../db/pool.js';
 import { badRequest, notFound } from '../utils/errors.js';
 import { emitFeedChanged, emitFeedGoal, emitFeedMatch } from '../socket/index.js';
 import { fetchDay } from './provider.js';
-import { findMatches, isGoal, saveFixture, SELECT_MATCH, toEvents, toMatch } from './repository.js';
+import {
+  findMatches,
+  inCurrentMode,
+  isGoal,
+  saveFixture,
+  selectMatch,
+  toEvents,
+  toMatch,
+} from './repository.js';
 
 const DAY_MS = 86_400_000;
 const MAX_RANGE_DAYS = 45;
@@ -43,8 +52,21 @@ function needsSync(day, syncedAt, now) {
   return now - syncedAt > maxAge;
 }
 
+// Kept out of the database, so demo days never count as downloaded real days.
+const demoSyncs = new Map();
+
+async function lastSync(day) {
+  if (config.liveDemoMode) return demoSyncs.get(day);
+  const { rows } = await pool.query('SELECT synced_at FROM fixture_syncs WHERE day = $1', [day]);
+  return rows[0]?.synced_at.getTime();
+}
+
 async function syncDay(day) {
   for (const fixture of await fetchDay(day)) await publishChange(await saveFixture(fixture));
+  if (config.liveDemoMode) {
+    demoSyncs.set(day, Date.now());
+    return;
+  }
   await pool.query(
     `INSERT INTO fixture_syncs (day, synced_at) VALUES ($1, NOW())
      ON CONFLICT (day) DO UPDATE SET synced_at = NOW()`,
@@ -70,9 +92,7 @@ export async function listFixtures(query) {
   let warning = null;
   for (let ms = Date.parse(from.slice(0, 10)); ms < Date.parse(to); ms += DAY_MS) {
     const day = utcDay(ms);
-    const { rows } = await pool.query('SELECT synced_at FROM fixture_syncs WHERE day = $1', [day]);
-    const syncedAt = rows[0]?.synced_at.getTime();
-    if (query.refresh !== 'true' && !needsSync(day, syncedAt, now)) continue;
+    if (query.refresh !== 'true' && !needsSync(day, await lastSync(day), now)) continue;
     try {
       await syncOnce(day);
     } catch (err) {
@@ -86,7 +106,7 @@ export async function listFixtures(query) {
 }
 
 async function getMatch(id, options) {
-  const { rows } = await pool.query(`${SELECT_MATCH} WHERE m.id = $1`, [id]);
+  const { rows } = await pool.query(selectMatch('m.id = $1'), [id]);
   if (!rows[0]) throw notFound('Match not found');
   return toMatch(rows[0], options);
 }
@@ -124,7 +144,10 @@ export async function deletePrediction(matchIdParam) {
 }
 
 export async function clearPredictions() {
-  const { rowCount } = await pool.query('DELETE FROM score_predictions');
+  const { rowCount } = await pool.query(
+    `DELETE FROM score_predictions sp USING matches m
+     WHERE m.id = sp.match_id AND ${inCurrentMode()}`,
+  );
   emitFeedChanged();
   return { deleted: rowCount };
 }
@@ -137,7 +160,8 @@ export async function listPredictions() {
 export async function getStats(query) {
   const { from, to } = parseRange(query, 2);
   const { rows } = await pool.query(
-    'SELECT COUNT(*)::int AS n FROM matches WHERE match_datetime >= $1 AND match_datetime < $2',
+    `SELECT COUNT(*)::int AS n FROM matches m
+     WHERE ${inCurrentMode()} AND m.match_datetime >= $1 AND m.match_datetime < $2`,
     [from, to],
   );
   const predictions = await listPredictions();
@@ -167,7 +191,7 @@ export async function getFeedMatch(idParam) {
 }
 
 export async function getFeedAccuracy() {
-  const { rows } = await pool.query(`${SELECT_MATCH} WHERE sp.published`);
+  const { rows } = await pool.query(selectMatch('sp.published'));
   const results = rows.map((row) => toMatch(row).prediction.result);
   const correct = results.filter((r) => r === 'correct').length;
   const wrong = results.filter((r) => r === 'wrong').length;
@@ -181,8 +205,9 @@ export async function getFeedAccuracy() {
 /** Recent goals, newest first. Read from match events, so goals cancelled by VAR disappear. */
 export async function listGoals() {
   const { rows } = await pool.query(
-    `${SELECT_MATCH} WHERE sp.published AND m.match_datetime > NOW() - INTERVAL '24 hours'
-       AND ls.events IS NOT NULL`,
+    selectMatch(
+      `sp.published AND m.match_datetime > NOW() - INTERVAL '24 hours' AND ls.events IS NOT NULL`,
+    ),
   );
   const goals = rows.flatMap((row) => {
     const score = { home: 0, away: 0 };
