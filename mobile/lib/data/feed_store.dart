@@ -1,36 +1,74 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../config.dart';
 import 'api.dart';
+import 'goal_sound.dart';
 import 'models.dart';
 
 /// Holds everything the app shows and keeps it live.
 class FeedStore extends ChangeNotifier {
-  FeedStore({Api? api}) : api = api ?? Api();
+  FeedStore({Api? api, GoalSound? sound}) : api = api ?? Api(), sound = sound ?? GoalSound();
 
   static const _daysBack = 14;
   static const _daysAhead = 14;
+  static const _alertsKey = 'goal_alerts';
 
   final Api api;
+  final GoalSound sound;
   final _goalEvents = StreamController<Goal>.broadcast();
   io.Socket? _socket;
   Timer? _timer;
 
   List<Match> matches = [];
   List<Goal> goals = [];
-  Accuracy? accuracy;
+  Map<Section, Accuracy> accuracy = {};
   String? error;
   bool loading = true;
+  Section _section = Section.winner;
+  bool _sectionChosen = false;
+  bool _alertsOn = true;
 
   /// Goals as they happen, for the pop-up alert.
   Stream<Goal> get newGoals => _goalEvents.stream;
 
-  List<Match> get live => matches.where((m) => m.isLive).toList();
+  Section get section => _section;
+
+  /// Whether a goal shows a pop-up and plays a sound.
+  bool get alertsOn => _alertsOn;
+
+  Future<void> loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    _alertsOn = prefs.getBool(_alertsKey) ?? true;
+    notifyListeners();
+  }
+
+  Future<void> setAlerts(bool on) async {
+    _alertsOn = on;
+    notifyListeners();
+    // Lets the user hear what a goal sounds like.
+    if (on) sound.play();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_alertsKey, on);
+  }
+
+  void choose(Section section) {
+    _section = section;
+    _sectionChosen = true;
+    notifyListeners();
+  }
+
+  /// Matches that have a prediction in the chosen section.
+  List<Match> get sectionMatches =>
+      matches.where((m) => m.picks.containsKey(_section)).toList();
+
+  List<Match> get live => sectionMatches.where((m) => m.isLive).toList();
 
   void start() {
+    loadSettings();
     refresh();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => refresh());
     _socket =
@@ -64,6 +102,14 @@ class FeedStore extends ChangeNotifier {
       goals = newGoals;
       accuracy = newAccuracy;
       error = null;
+      // Open on a section that has something in it, until the user picks one.
+      if (!_sectionChosen && matches.isNotEmpty) {
+        _sectionChosen = true;
+        _section = Section.values.firstWhere(
+          (s) => matches.any((m) => m.picks.containsKey(s) && m.phase != Phase.finished),
+          orElse: () => Section.values.firstWhere((s) => matches.any((m) => m.picks.containsKey(s))),
+        );
+      }
     } on ParallelWaitError catch (e) {
       final (a, b, c) = e.errors as (AsyncError?, AsyncError?, AsyncError?);
       error = (a ?? b ?? c)?.error.toString();
@@ -84,7 +130,10 @@ class FeedStore extends ChangeNotifier {
 
   void applyGoal(Goal goal) {
     goals = [goal, ...goals];
-    _goalEvents.add(goal);
+    if (_alertsOn) {
+      _goalEvents.add(goal);
+      sound.play();
+    }
     notifyListeners();
   }
 
@@ -93,6 +142,7 @@ class FeedStore extends ChangeNotifier {
     _timer?.cancel();
     _socket?.dispose();
     _goalEvents.close();
+    sound.dispose();
     super.dispose();
   }
 }

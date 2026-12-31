@@ -46,8 +46,10 @@ class Api {
     for (final g in await _get('/feed/goals') as List) Goal.fromJson(g as Map<String, dynamic>),
   ];
 
-  Future<Accuracy> accuracy() async {
-    final a = await _get('/feed/accuracy') as Map<String, dynamic>;
-    return Accuracy(a['correct'] as int, a['wrong'] as int, a['percent'] as int?);
+  Future<Map<Section, Accuracy>> accuracy() async {
+    final all = await _get('/feed/accuracy') as Map<String, dynamic>;
+    Accuracy parse(dynamic a) =>
+        Accuracy(a['correct'] as int, a['wrong'] as int, a['percent'] as int?);
+    return {for (final s in Section.values) s: parse(all[s.name])};
   }
 }

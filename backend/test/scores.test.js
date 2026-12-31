@@ -13,7 +13,8 @@ import { saveFixture } from '../src/scores/repository.js';
 import { publishChange } from '../src/scores/service.js';
 
 const HOUR = 3_600_000;
-const range = `from=${new Date(Date.now() - 24 * HOUR).toISOString()}&to=${new Date(Date.now() + 24 * HOUR).toISOString()}`;
+const start = Date.now();
+const range = `from=${new Date(start - 24 * HOUR).toISOString()}&to=${new Date(start + 24 * HOUR).toISOString()}`;
 
 function fixture(
   id,
@@ -82,18 +83,21 @@ describe('Score predictions', () => {
     assert.deepEqual(await feed(), [], 'matches without a prediction stay private');
 
     assert.equal(
-      (await admin('put', `/predictions/${matchId}`).send({ home: 2, away: 1 })).status,
+      (await admin('put', `/predictions/${matchId}`).send({ score: { home: 2, away: 1 } })).status,
       200,
     );
     assert.deepEqual(
-      (await feed()).map((m) => [m.id, m.prediction.home, m.prediction.away]),
+      (await feed()).map((m) => [m.id, m.prediction.score.home, m.prediction.score.away]),
       [[matchId, 2, 1]],
     );
 
-    await admin('put', `/predictions/${matchId}`).send({ home: 0, away: 0 });
-    assert.equal((await feed())[0].prediction.home, 0);
+    await admin('put', `/predictions/${matchId}`).send({ score: { home: 0, away: 0 } });
+    assert.equal((await feed())[0].prediction.score.home, 0);
 
-    await admin('put', `/predictions/${matchId}`).send({ home: 0, away: 0, published: false });
+    await admin('put', `/predictions/${matchId}`).send({
+      score: { home: 0, away: 0 },
+      published: false,
+    });
     assert.equal((await feed()).length, 0);
     assert.equal((await request(server).get(`/feed/matches/${matchId}`)).status, 404);
     assert.equal((await admin('get', '/predictions')).body.data.length, 1);
@@ -101,8 +105,8 @@ describe('Score predictions', () => {
     assert.equal((await admin('delete', `/predictions/${matchId}`)).status, 204);
     assert.equal((await admin('delete', `/predictions/${matchId}`)).status, 404);
 
-    await admin('put', `/predictions/${matchId}`).send({ home: 1, away: 1 });
-    await admin('put', `/predictions/${other}`).send({ home: 1, away: 1 });
+    await admin('put', `/predictions/${matchId}`).send({ score: { home: 1, away: 1 } });
+    await admin('put', `/predictions/${other}`).send({ score: { home: 1, away: 1 } });
     assert.equal((await admin('delete', '/predictions')).body.data.deleted, 2);
     assert.equal((await feed()).length, 0);
   });
@@ -111,15 +115,25 @@ describe('Score predictions', () => {
     const { matchId } = await saveFixture(fixture(1));
     for (const body of [
       {},
-      { home: -1, away: 0 },
-      { home: 1.5, away: 0 },
-      { home: '2', away: 1 },
-      { home: 21, away: 0 },
+      { score: { home: -1, away: 0 } },
+      { score: { home: 1.5, away: 0 } },
+      { score: { home: '2', away: 1 } },
+      { score: { home: 21, away: 0 } },
+      { score: { home: 2 } },
+      { winner: 'x' },
+      { winner: 1 },
+      { goals: 'over 2.5' },
     ]) {
       assert.equal((await admin('put', `/predictions/${matchId}`).send(body)).status, 400);
     }
-    assert.equal((await admin('put', '/predictions/999').send({ home: 1, away: 1 })).status, 404);
-    assert.equal((await admin('put', '/predictions/abc').send({ home: 1, away: 1 })).status, 400);
+    assert.equal(
+      (await admin('put', '/predictions/999').send({ score: { home: 1, away: 1 } })).status,
+      404,
+    );
+    assert.equal(
+      (await admin('put', '/predictions/abc').send({ score: { home: 1, away: 1 } })).status,
+      400,
+    );
     assert.equal((await request(server).get('/feed/matches')).status, 400);
     assert.equal(
       (await request(server).get('/feed/matches?from=2020-01-01&to=2026-01-01')).status,
@@ -137,24 +151,97 @@ describe('Score predictions', () => {
     ];
     for (const [id, state, expected] of cases) {
       const { matchId } = await saveFixture(fixture(id));
-      await admin('put', `/predictions/${matchId}`).send({ home: 2, away: 1 });
+      await admin('put', `/predictions/${matchId}`).send({ score: { home: 2, away: 1 } });
       await saveFixture(fixture(id, state));
       const match = (await request(server).get(`/feed/matches/${matchId}`)).body.data;
-      assert.equal(match.prediction.result, expected, state.status);
+      assert.equal(match.prediction.score.result, expected, state.status);
     }
     assert.deepEqual((await request(server).get('/feed/accuracy')).body.data, {
-      correct: 2,
-      wrong: 1,
-      percent: 67,
+      winner: { correct: 0, wrong: 0, percent: null },
+      goals: { correct: 0, wrong: 0, percent: null },
+      score: { correct: 2, wrong: 1, percent: 67 },
     });
+  });
+
+  it('judges the final result, the goals and the exact score separately', async () => {
+    const picks = { winner: '1', goals: 'over', score: { home: 2, away: 1 } };
+    const cases = [
+      // state, then the expected winner, goals and score results
+      [{ status: 'FT', home: 2, away: 1 }, ['correct', 'correct', 'correct']],
+      [{ status: 'FT', home: 2, away: 0 }, ['correct', 'wrong', 'wrong']],
+      [{ status: 'FT', home: 1, away: 2 }, ['wrong', 'correct', 'wrong']],
+      [{ status: 'FT', home: 0, away: 0 }, ['wrong', 'wrong', 'wrong']],
+      // Won in extra time: after 90 minutes it was a draw with two goals.
+      [
+        { status: 'AET', home: 2, away: 1, fulltime: { home: 1, away: 1 } },
+        ['wrong', 'wrong', 'wrong'],
+      ],
+      [{ status: '2H', home: 3, away: 0 }, ['pending', 'pending', 'pending']],
+      [{ status: 'PST' }, ['void', 'void', 'void']],
+    ];
+    for (const [i, [state, expected]] of cases.entries()) {
+      const { matchId } = await saveFixture(fixture(i + 1));
+      await admin('put', `/predictions/${matchId}`).send(picks);
+      await saveFixture(fixture(i + 1, state));
+      const { prediction } = (await request(server).get(`/feed/matches/${matchId}`)).body.data;
+      assert.deepEqual(
+        [prediction.winner.result, prediction.goals.result, prediction.score.result],
+        expected,
+        JSON.stringify(state),
+      );
+    }
+    const accuracy = (await request(server).get('/feed/accuracy')).body.data;
+    assert.deepEqual(accuracy.winner, { correct: 2, wrong: 3, percent: 40 });
+    assert.deepEqual(accuracy.goals, { correct: 2, wrong: 3, percent: 40 });
+    assert.deepEqual(accuracy.score, { correct: 1, wrong: 4, percent: 20 });
+    const stats = (await admin('get', `/stats?${range}`)).body.data;
+    assert.deepEqual([stats.predictions, stats.correct, stats.wrong], [7, 5, 10]);
+  });
+
+  it('recognises a draw and under 2.5 goals', async () => {
+    const { matchId } = await saveFixture(fixture(1));
+    await admin('put', `/predictions/${matchId}`).send({ winner: 'X', goals: 'under' });
+    await saveFixture(fixture(1, { status: 'FT', home: 1, away: 1 }));
+    const { prediction } = (await feed())[0];
+    assert.equal(prediction.winner.result, 'correct');
+    assert.equal(prediction.goals.result, 'correct');
+  });
+
+  it('accepts any one kind alone, and removes a kind that is left out', async () => {
+    const { matchId } = await saveFixture(fixture(1));
+    const kinds = { winner: 'X', goals: 'under', score: { home: 1, away: 1 } };
+    for (const [kind, value] of Object.entries(kinds)) {
+      const res = await admin('put', `/predictions/${matchId}`).send({ [kind]: value });
+      assert.equal(res.status, 200);
+      const { prediction } = (await feed())[0];
+      const filled = Object.keys(kinds).filter((k) => prediction[k] !== null);
+      assert.deepEqual(filled, [kind]);
+    }
   });
 
   it('does not let a prediction change after the match has finished', async () => {
     const { matchId } = await saveFixture(fixture(1, { status: 'FT', home: 1, away: 0 }));
     assert.equal(
-      (await admin('put', `/predictions/${matchId}`).send({ home: 1, away: 0 })).status,
+      (await admin('put', `/predictions/${matchId}`).send({ score: { home: 1, away: 0 } })).status,
       400,
     );
+  });
+
+  it('can hide a finished prediction, but not change any part of it', async () => {
+    const { matchId } = await saveFixture(fixture(1));
+    await admin('put', `/predictions/${matchId}`).send({ winner: '1', goals: 'over' });
+    await saveFixture(fixture(1, { status: 'FT', home: 0, away: 0 }));
+    for (const change of [
+      { winner: 'X', goals: 'over' },
+      { winner: '1', goals: 'under' },
+      { winner: '1' },
+      { winner: '1', goals: 'over', score: { home: 0, away: 0 } },
+    ]) {
+      assert.equal((await admin('put', `/predictions/${matchId}`).send(change)).status, 400);
+    }
+    const hide = { winner: '1', goals: 'over', published: false };
+    assert.equal((await admin('put', `/predictions/${matchId}`).send(hide)).status, 200);
+    assert.equal((await feed()).length, 0);
   });
 
   it('pushes changes and goals to connected apps, for published matches only', async () => {
@@ -167,7 +254,7 @@ describe('Score predictions', () => {
     const seen = [];
     client.onAny((name, payload) => seen.push([name, payload]));
 
-    await admin('put', `/predictions/${matchId}`).send({ home: 1, away: 0 });
+    await admin('put', `/predictions/${matchId}`).send({ score: { home: 1, away: 0 } });
     const goal = {
       time: { elapsed: 67 },
       team: { name: 'Home FC' },
@@ -214,7 +301,7 @@ describe('Score predictions', () => {
       const { matchId } = await saveFixture(
         fixture(id, { status: '1H', home: 1, away: 0, events }),
       );
-      await admin('put', `/predictions/${matchId}`).send({ home: 1, away: 0 });
+      await admin('put', `/predictions/${matchId}`).send({ score: { home: 1, away: 0 } });
       const match = (await request(server).get(`/feed/matches/${matchId}`)).body.data;
       assert.equal(match.events[0].side, 'home');
     }
@@ -258,7 +345,9 @@ describe('Score predictions', () => {
     ]) {
       config.liveDemoMode = mode === 'demo';
       ids[mode] = (await saveFixture(fixture(apiId))).matchId;
-      const saved = await admin('put', `/predictions/${ids[mode]}`).send({ home: 1, away: 0 });
+      const saved = await admin('put', `/predictions/${ids[mode]}`).send({
+        score: { home: 1, away: 0 },
+      });
       assert.equal(saved.status, 200);
     }
     for (const [mode, other] of [

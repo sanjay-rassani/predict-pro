@@ -72,7 +72,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div role="dialog" aria-modal="true" aria-label={title} className="w-full max-w-md rounded-xl border border-line bg-panel p-5 shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-label={title} className="max-h-full w-full min-w-0 max-w-md overflow-y-auto rounded-xl border border-line bg-panel p-5 shadow-2xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-white">{title}</h2>
           <IconButton icon="cross" label="Close" onClick={onClose} />

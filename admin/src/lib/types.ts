@@ -3,6 +3,17 @@ export type Phase = 'upcoming' | 'live' | 'finished' | 'called_off';
 export type Result = 'pending' | 'correct' | 'wrong' | 'void';
 export type Score = { home: number; away: number };
 
+export type Winner = '1' | 'X' | '2';
+export type Goals = 'over' | 'under';
+
+/** Each kind of prediction is optional and is judged on its own. */
+export type Prediction = {
+  published: boolean;
+  winner: { pick: Winner; result: Result } | null;
+  goals: { pick: Goals; line: number; result: Result } | null;
+  score: (Score & { result: Result }) | null;
+};
+
 export type MatchEvent = {
   minute: number | null;
   extra: number | null;
@@ -22,7 +33,7 @@ export type Match = {
   phase: Phase;
   minute: number | null;
   score: Score | null;
-  prediction: (Score & { published: boolean; result: Result }) | null;
+  prediction: Prediction | null;
   events?: MatchEvent[];
 };
 

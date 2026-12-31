@@ -51,6 +51,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
           behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.brand,
           duration: const Duration(seconds: 6),
+          // Without this, a pop-up with a button stays until it is tapped.
+          persist: false,
           content: Text(
             'GOAL! ${goal.scoreline}\n${goal.scorer}',
             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
@@ -86,6 +88,8 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
               child: Column(
                 children: [
                   AppHeader(hasNewGoals: hasNewGoals, onBell: () => setState(() => _tab = 4)),
+                  // Goal alerts are the same for every section.
+                  if (_tab != 4) SectionPicker(selected: store.section, onSelected: store.choose),
                   Expanded(
                     child: switch (_tab) {
                       0 => const HomeScreen(),
@@ -108,7 +112,7 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         destinations: [
           const NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
           NavigationDestination(
-            icon: Badge(isLabelVisible: store.live.isNotEmpty, child: const Icon(Icons.sensors)),
+            icon: Badge(isLabelVisible: store.matches.any((m) => m.isLive), child: const Icon(Icons.sensors)),
             label: 'Live',
           ),
           const NavigationDestination(icon: Icon(Icons.track_changes), label: 'Predictions'),

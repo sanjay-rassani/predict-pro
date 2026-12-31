@@ -3,10 +3,11 @@
 import { useState } from 'react';
 import { dayKey } from '@/lib/dates';
 import { matchName } from '@/lib/matches';
+import { picksOf } from '@/lib/picks';
 import type { Match } from '@/lib/types';
 import { DeleteDialog } from './delete-dialog';
 import { Icon } from './icons';
-import { StatusBadge } from './match-bits';
+import { PickBadge, StatusBadge } from './match-bits';
 import { PredictionModal } from './prediction-form';
 import { Button, IconButton, Note, Panel, PanelTitle } from './ui';
 
@@ -31,10 +32,10 @@ export function PredictionsTable({ matches, onChanged, limit }: { matches: Match
         <Note>No predictions yet. Choose a match above and press Predict.</Note>
       ) : (
         <div className="overflow-x-auto px-4 pb-4">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-raised text-slate-200">
               <tr>
-                {['#', 'Date', 'Match', 'Prediction', 'Score', 'Status', 'Visible', 'Action'].map((h) => (
+                {['#', 'Date', 'Match', 'Final Result', 'Over / Under', 'Correct Score', 'Score', 'Status', 'Visible', 'Action'].map((h) => (
                   <th key={h} className="border border-line px-3 py-2 font-medium">{h}</th>
                 ))}
               </tr>
@@ -45,7 +46,10 @@ export function PredictionsTable({ matches, onChanged, limit }: { matches: Match
                   <td className="text-muted">{i + 1}</td>
                   <td className="whitespace-nowrap">{dayKey(m.kickoff)}</td>
                   <td className="text-left">{matchName(m)}</td>
-                  <td className="whitespace-nowrap font-semibold">{m.prediction?.home} - {m.prediction?.away}</td>
+                  {(['winner', 'goals', 'score'] as const).map((kind) => {
+                    const pick = picksOf(m.prediction).find((p) => p.kind === kind);
+                    return <td key={kind}>{pick ? <PickBadge pick={pick} /> : <span className="text-muted">-</span>}</td>;
+                  })}
                   <td className="whitespace-nowrap">{m.score ? `${m.score.home} - ${m.score.away}` : '-'}</td>
                   <td><StatusBadge match={m} /></td>
                   <td className={m.prediction?.published ? 'text-green-400' : 'text-amber-300'}>{m.prediction?.published ? 'Yes' : 'Hidden'}</td>

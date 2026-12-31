@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:predict_pro/data/api.dart';
 import 'package:predict_pro/data/feed_store.dart';
+import 'package:predict_pro/data/goal_sound.dart';
 import 'package:predict_pro/data/models.dart';
 import 'package:predict_pro/main.dart';
 import 'package:predict_pro/screens/home_screen.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Map<String, dynamic> matchJson(
   int id, {
@@ -15,6 +17,7 @@ Map<String, dynamic> matchJson(
   String result = 'pending',
   Duration offset = const Duration(minutes: 1),
   List<Map<String, dynamic>> events = const [],
+  Map<String, dynamic>? picks,
 }) => {
   'id': id,
   'league': {'id': 39, 'name': 'Premier League', 'country': 'England', 'logo': null},
@@ -27,7 +30,13 @@ Map<String, dynamic> matchJson(
   'extraMinute': null,
   'score': score,
   'halftime': null,
-  'prediction': {'home': 2, 'away': 1, 'published': true, 'result': result},
+  'prediction': {
+    'published': true,
+    'winner': null,
+    'goals': null,
+    'score': null,
+    ...picks ?? {'score': {'home': 2, 'away': 1, 'result': result}},
+  },
   'events': events,
 };
 
@@ -51,16 +60,29 @@ class FakeApi extends Api {
   @override
   Future<List<Goal>> goals() async => [];
   @override
-  Future<Accuracy> accuracy() async => const Accuracy(2, 1, 67);
+  Future<Map<Section, Accuracy>> accuracy() async => const {
+    Section.winner: Accuracy(1, 1, 50),
+    Section.goals: Accuracy(0, 0, null),
+    Section.score: Accuracy(2, 1, 67),
+  };
+}
+
+class FakeSound extends GoalSound {
+  int played = 0;
+  @override
+  Future<void> play() async => played++;
 }
 
 void main() {
   late FakeApi api;
+  late FakeSound sound;
   late FeedStore store;
 
   setUp(() {
     api = FakeApi();
-    store = FeedStore(api: api);
+    sound = FakeSound();
+    SharedPreferences.setMockInitialValues({});
+    store = FeedStore(api: api, sound: sound);
   });
 
   Future<void> show(WidgetTester tester) async {
@@ -103,6 +125,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 - 0'), findsWidgets);
     expect(find.textContaining('GOAL!'), findsWidgets);
+    expect(sound.played, 1);
+    expect(find.byType(SnackBar), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 7));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+  });
+
+  testWidgets('goal notifications can be turned off and stay off', (tester) async {
+    await show(tester);
+    await tester.tap(find.text('Alerts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(find.text('Off'), findsOneWidget);
+
+    store.applyGoal(
+      Goal.fromJson({
+        'matchId': 1, 'home': 'Home 1', 'away': 'Away 1', 'score': {'home': 1, 'away': 0},
+        'minute': 67, 'side': 'home', 'player': 'Striker',
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
+    expect(sound.played, 0);
+    // The goal is still listed.
+    expect(find.textContaining('Goal!'), findsOneWidget);
+
+    final reopened = FeedStore(api: api, sound: sound);
+    await reopened.loadSettings();
+    expect(reopened.alertsOn, isFalse);
   });
 
   testWidgets('match details list the events', (tester) async {
@@ -129,6 +182,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('67%'), findsOneWidget);
     expect(find.text('Correct'), findsNWidgets(2));
+  });
+
+  testWidgets('each section shows only its own predictions', (tester) async {
+    api.list = [
+      Match.fromJson(
+        matchJson(1, picks: {
+          'winner': {'pick': '1', 'result': 'pending'},
+          'goals': {'pick': 'over', 'line': 2.5, 'result': 'pending'},
+        }),
+      ),
+      Match.fromJson(matchJson(2)),
+    ];
+    await show(tester);
+    expect(find.text('Home 1'), findsOneWidget);
+    expect(find.text('Home 2'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+
+    await tester.tap(find.text('Over / Under'));
+    await tester.pumpAndSettle();
+    expect(find.text('Over'), findsOneWidget);
+    expect(find.text('Home 2'), findsNothing);
+
+    await tester.tap(find.text('Correct Score'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home 1'), findsNothing);
+    expect(find.text('2 - 1'), findsOneWidget);
+
+    // A refresh keeps the section the user chose.
+    api.list = [api.list.first];
+    await store.refresh();
+    await tester.pumpAndSettle();
+    expect(store.section, Section.score);
+    expect(find.textContaining('No matches here yet'), findsOneWidget);
+  });
+
+  testWidgets('match details show every prediction with its own result', (tester) async {
+    api.list = [
+      Match.fromJson(
+        matchJson(1, phase: 'finished', status: 'FT', score: {'home': 2, 'away': 0}, picks: {
+          'winner': {'pick': '1', 'result': 'correct'},
+          'goals': {'pick': 'over', 'line': 2.5, 'result': 'wrong'},
+        }),
+      ),
+    ];
+    await show(tester);
+    await tester.tap(find.text('Results'));
+    await tester.pumpAndSettle();
+    expect(find.text('50%'), findsOneWidget);
+    await tester.tap(find.text('Home 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Home 1 to win · Correct'), findsOneWidget);
+    expect(find.text('Over'), findsOneWidget);
+    expect(find.text('Wrong'), findsOneWidget);
+    expect(find.text('Correct Score'), findsNothing);
   });
 
   testWidgets('offers a retry when offline', (tester) async {

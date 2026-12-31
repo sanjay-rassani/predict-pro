@@ -54,8 +54,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final store = context.watch<FeedStore>();
     final now = DateTime.now();
-    final shown = filterMatches(store.matches, _filter, _day, now);
-    int count(HomeFilter f) => filterMatches(store.matches, f, _day, now).length;
+    final shown = filterMatches(store.sectionMatches, _filter, _day, now);
+    int count(HomeFilter f) => filterMatches(store.sectionMatches, f, _day, now).length;
     final lastGoal = store.goals.firstOrNull;
     final goalIsFresh = lastGoal != null && now.difference(lastGoal.at).inMinutes < 15;
 
@@ -94,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (goalIsFresh) _GoalBanner(lastGoal),
         if (store.live.isNotEmpty && _day == null) LiveTrackerCard(store.live.first),
       ],
-      children: leagueSections(shown),
+      children: leagueSections(shown, store.section),
     );
   }
 }

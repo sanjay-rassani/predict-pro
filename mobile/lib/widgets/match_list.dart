@@ -9,7 +9,7 @@ import 'common.dart';
 /// The big leagues first, in this order. API-Football league ids.
 const _topLeagues = [2, 39, 140, 135, 78, 61, 3, 848];
 
-List<Widget> leagueSections(List<Match> matches, {bool showDate = true}) {
+List<Widget> leagueSections(List<Match> matches, Section section) {
   final groups = <int, List<Match>>{};
   for (final m in matches) {
     groups.putIfAbsent(m.league.id, () => []).add(m);
@@ -23,14 +23,14 @@ List<Widget> leagueSections(List<Match> matches, {bool showDate = true}) {
           : groups[a]!.first.league.name.compareTo(groups[b]!.first.league.name);
     });
   return [
-    for (final id in ids) LeagueSection(key: ValueKey(id), matches: groups[id]!, showDate: showDate),
+    for (final id in ids) LeagueSection(key: ValueKey(id), matches: groups[id]!, section: section),
   ];
 }
 
 class LeagueSection extends StatefulWidget {
-  const LeagueSection({super.key, required this.matches, required this.showDate});
+  const LeagueSection({super.key, required this.matches, required this.section});
   final List<Match> matches;
-  final bool showDate;
+  final Section section;
 
   @override
   State<LeagueSection> createState() => _LeagueSectionState();
@@ -89,7 +89,7 @@ class _LeagueSectionState extends State<LeagueSection> {
               ],
             ),
           ),
-          for (final m in shown) MatchRow(m, showDate: widget.showDate),
+          for (final m in shown) MatchRow(m, section: widget.section),
         ],
       ),
     );
@@ -97,9 +97,9 @@ class _LeagueSectionState extends State<LeagueSection> {
 }
 
 class MatchRow extends StatelessWidget {
-  const MatchRow(this.match, {super.key, this.showDate = true});
+  const MatchRow(this.match, {super.key, required this.section});
   final Match match;
-  final bool showDate;
+  final Section section;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +112,7 @@ class MatchRow extends StatelessWidget {
         ),
         child: Row(
           children: [
-            SizedBox(width: 42, child: _Clock(match, showDate: showDate)),
+            SizedBox(width: 42, child: _Clock(match)),
             Expanded(child: _TeamName(match.home, alignEnd: true)),
             Container(
               constraints: const BoxConstraints(minWidth: 40),
@@ -135,7 +135,7 @@ class MatchRow extends StatelessWidget {
             ),
             Expanded(child: _TeamName(match.away)),
             const SizedBox(width: 5),
-            PredictionPill(match),
+            if (match.picks[section] case final pick?) PredictionPill(pick),
           ],
         ),
       ),
@@ -144,9 +144,8 @@ class MatchRow extends StatelessWidget {
 }
 
 class _Clock extends StatelessWidget {
-  const _Clock(this.match, {required this.showDate});
+  const _Clock(this.match);
   final Match match;
-  final bool showDate;
 
   @override
   Widget build(BuildContext context) {
@@ -175,7 +174,7 @@ class _Clock extends StatelessWidget {
           },
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
-        if (showDate && !isToday) Text(DateFormat('d MMM').format(k), style: small),
+        if (!isToday) Text(DateFormat('d MMM').format(k), style: small),
       ],
     );
   }
@@ -209,19 +208,19 @@ class _TeamName extends StatelessWidget {
 }
 
 class PredictionPill extends StatelessWidget {
-  const PredictionPill(this.match, {super.key});
-  final Match match;
+  const PredictionPill(this.pick, {super.key});
+  final Pick pick;
 
   @override
   Widget build(BuildContext context) {
-    final outcome = outcomeStyle(match.outcome);
+    final outcome = outcomeStyle(pick.outcome);
     final color = outcome?.color ?? const Color(0xFF5B9BFF);
     return Semantics(
-      label: 'Prediction ${match.prediction}${outcome == null ? '' : ', ${outcome.label}'}',
+      label: 'Prediction ${pick.text}${outcome == null ? '' : ', ${outcome.label}'}',
       excludeSemantics: true,
       child: Container(
         width: 60,
-        padding: const EdgeInsets.symmetric(vertical: 3),
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(10),
@@ -230,9 +229,12 @@ class PredictionPill extends StatelessWidget {
         child: Column(
           children: [
             Text(outcome?.label ?? 'Prediction', style: const TextStyle(fontSize: 10)),
-            Text(
-              '${match.prediction}',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                pick.text,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),

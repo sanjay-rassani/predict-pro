@@ -2,6 +2,26 @@ enum Phase { upcoming, live, finished, calledOff }
 
 enum Outcome { pending, correct, wrong, calledOff }
 
+/// The three kinds of prediction. Each one is its own section in the app.
+enum Section {
+  winner('Final Result', '1  X  2'),
+  goals('Over / Under', 'Goals'),
+  score('Correct Score', 'like 2 - 1');
+
+  const Section(this.title, this.hint);
+  final String title;
+  final String hint;
+}
+
+class Pick {
+  const Pick(this.text, this.outcome, {this.meaning});
+  final String text;
+  final Outcome outcome;
+
+  /// Explains a short pick such as "1".
+  final String? meaning;
+}
+
 class Score {
   const Score(this.home, this.away);
   final int home;
@@ -87,8 +107,7 @@ class Match {
     this.extraMinute,
     this.score,
     this.halftime,
-    required this.prediction,
-    required this.outcome,
+    required this.picks,
     this.events = const [],
   });
   final int id;
@@ -102,8 +121,9 @@ class Match {
   final int? extraMinute;
   final Score? score;
   final Score? halftime;
-  final Score prediction;
-  final Outcome outcome;
+
+  /// Only the kinds of prediction that were published for this match.
+  final Map<Section, Pick> picks;
   final List<MatchEvent> events;
 
   bool get isLive => phase == Phase.live;
@@ -115,7 +135,8 @@ class Match {
 
   factory Match.fromJson(Map<String, dynamic> json) {
     final league = json['league'] as Map<String, dynamic>;
-    final prediction = json['prediction'] as Map<String, dynamic>;
+    final home = Team.fromJson(Map<String, dynamic>.from(json['home'] as Map));
+    final away = Team.fromJson(Map<String, dynamic>.from(json['away'] as Map));
     return Match(
       id: json['id'] as int,
       league: League(
@@ -124,8 +145,8 @@ class Match {
         country: league['country'] as String?,
         logo: league['logo'] as String?,
       ),
-      home: Team.fromJson(json['home'] as Map<String, dynamic>),
-      away: Team.fromJson(json['away'] as Map<String, dynamic>),
+      home: home,
+      away: away,
       kickoff: DateTime.parse(json['kickoff'] as String).toLocal(),
       status: json['status'] as String,
       phase: switch (json['phase']) {
@@ -138,18 +159,42 @@ class Match {
       extraMinute: json['extraMinute'] as int?,
       score: Score.parse(json['score']),
       halftime: Score.parse(json['halftime']),
-      prediction: Score(prediction['home'] as int, prediction['away'] as int),
-      outcome: switch (prediction['result']) {
-        'correct' => Outcome.correct,
-        'wrong' => Outcome.wrong,
-        'void' => Outcome.calledOff,
-        _ => Outcome.pending,
-      },
+      picks: _picks(Map<String, dynamic>.from(json['prediction'] as Map), home, away),
       events: [
         for (final e in json['events'] as List? ?? [])
           MatchEvent.fromJson(Map<String, dynamic>.from(e as Map)),
       ],
     );
+  }
+
+  static Map<Section, Pick> _picks(Map<String, dynamic> json, Team home, Team away) {
+    Outcome outcome(dynamic pick) => switch (pick['result']) {
+      'correct' => Outcome.correct,
+      'wrong' => Outcome.wrong,
+      'void' => Outcome.calledOff,
+      _ => Outcome.pending,
+    };
+    final winner = json['winner'];
+    final goals = json['goals'];
+    final score = json['score'];
+    return {
+      if (winner != null)
+        Section.winner: Pick(
+          winner['pick'] as String,
+          outcome(winner),
+          meaning: switch (winner['pick']) {
+            '1' => '${home.name} to win',
+            '2' => '${away.name} to win',
+            _ => 'Draw',
+          },
+        ),
+      if (goals != null)
+        Section.goals: Pick(
+          goals['pick'] == 'over' ? 'Over' : 'Under',
+          outcome(goals),
+        ),
+      if (score != null) Section.score: Pick('${Score.parse(score)}', outcome(score)),
+    };
   }
 }
 

@@ -43,6 +43,25 @@ function parseGoals(value, label) {
   return value;
 }
 
+/** Reads the three kinds of prediction. Each one is optional, but one is needed. */
+function parsePicks({ winner = null, goals = null, score = null }) {
+  if (winner !== null && !['1', 'X', '2'].includes(winner)) {
+    throw badRequest('Final result must be 1, X or 2');
+  }
+  if (goals !== null && !['over', 'under'].includes(goals)) {
+    throw badRequest('Goals must be over or under');
+  }
+  if (winner === null && goals === null && score === null) {
+    throw badRequest('Choose at least one prediction');
+  }
+  return {
+    winner,
+    goals,
+    home: score === null ? null : parseGoals(score.home, 'Home score'),
+    away: score === null ? null : parseGoals(score.away, 'Away score'),
+  };
+}
+
 function needsSync(day, syncedAt, now) {
   if (!syncedAt) return true;
   const dayEnd = Date.parse(`${day}T00:00:00Z`) + DAY_MS;
@@ -113,23 +132,29 @@ async function getMatch(id, options) {
 
 export async function savePrediction(matchIdParam, body = {}) {
   const matchId = parseId(matchIdParam);
-  const home = parseGoals(body.home, 'Home score');
-  const away = parseGoals(body.away, 'Away score');
+  const { winner, goals, home, away } = parsePicks(body);
   const published = body.published ?? true;
   if (typeof published !== 'boolean') throw badRequest('published must be true or false');
 
   const match = await getMatch(matchId);
-  const sameScore = match.prediction?.home === home && match.prediction?.away === away;
-  // Changing the score afterwards would make the public Correct/Wrong record meaningless.
-  if (match.phase === 'finished' && !sameScore) {
+  const old = match.prediction;
+  const samePicks =
+    old !== null &&
+    (old.winner?.pick ?? null) === winner &&
+    (old.goals?.pick ?? null) === goals &&
+    (old.score?.home ?? null) === home &&
+    (old.score?.away ?? null) === away;
+  // Changing a prediction afterwards would make the public Correct/Wrong record meaningless.
+  if (match.phase === 'finished' && !samePicks) {
     throw badRequest('This match has finished, so its prediction can no longer be changed');
   }
   await pool.query(
-    `INSERT INTO score_predictions (match_id, home_score, away_score, published)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (match_id) DO UPDATE SET home_score = EXCLUDED.home_score,
-       away_score = EXCLUDED.away_score, published = EXCLUDED.published, updated_at = NOW()`,
-    [matchId, home, away, published],
+    `INSERT INTO score_predictions (match_id, winner, goals, home_score, away_score, published)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (match_id) DO UPDATE SET winner = EXCLUDED.winner, goals = EXCLUDED.goals,
+       home_score = EXCLUDED.home_score, away_score = EXCLUDED.away_score,
+       published = EXCLUDED.published, updated_at = NOW()`,
+    [matchId, winner, goals, home, away, published],
   );
   emitFeedChanged();
   return getMatch(matchId);
@@ -157,6 +182,17 @@ export async function listPredictions() {
   return matches.reverse();
 }
 
+/** Correct and wrong picks, for each kind of prediction. */
+function countResults(matches) {
+  const kinds = ['winner', 'goals', 'score'].map((kind) => {
+    const count = (result) => matches.filter((m) => m.prediction[kind]?.result === result).length;
+    const [correct, wrong] = [count('correct'), count('wrong')];
+    const total = correct + wrong;
+    return [kind, { correct, wrong, percent: total ? Math.round((correct / total) * 100) : null }];
+  });
+  return Object.fromEntries(kinds);
+}
+
 export async function getStats(query) {
   const { from, to } = parseRange(query, 2);
   const { rows } = await pool.query(
@@ -165,12 +201,12 @@ export async function getStats(query) {
     [from, to],
   );
   const predictions = await listPredictions();
-  const count = (result) => predictions.filter((m) => m.prediction.result === result).length;
+  const kinds = Object.values(countResults(predictions));
   return {
     matchesToday: rows[0].n,
     predictions: predictions.length,
-    correct: count('correct'),
-    wrong: count('wrong'),
+    correct: kinds.reduce((sum, k) => sum + k.correct, 0),
+    wrong: kinds.reduce((sum, k) => sum + k.wrong, 0),
   };
 }
 
@@ -191,15 +227,7 @@ export async function getFeedMatch(idParam) {
 }
 
 export async function getFeedAccuracy() {
-  const { rows } = await pool.query(selectMatch('sp.published'));
-  const results = rows.map((row) => toMatch(row).prediction.result);
-  const correct = results.filter((r) => r === 'correct').length;
-  const wrong = results.filter((r) => r === 'wrong').length;
-  return {
-    correct,
-    wrong,
-    percent: correct + wrong ? Math.round((correct / (correct + wrong)) * 100) : null,
-  };
+  return countResults(await findMatches('sp.published', []));
 }
 
 /** Recent goals, newest first. Read from match events, so goals cancelled by VAR disappear. */
