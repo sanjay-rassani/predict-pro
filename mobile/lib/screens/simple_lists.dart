@@ -13,11 +13,12 @@ class LiveScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final live = context.watch<FeedStore>().live;
+    final store = context.watch<FeedStore>();
+    final live = store.live;
     return FeedList(
       emptyIcon: Icons.sensors_off,
       emptyText: 'No live matches right now.',
-      children: [for (final m in live) LiveTrackerCard(m, key: ValueKey(m.id)), ...leagueSections(live)],
+      children: [for (final m in live) LiveTrackerCard(m, key: ValueKey(m.id)), ...leagueSections(live, store.section)],
     );
   }
 }
@@ -27,15 +28,14 @@ class PredictionsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final open = context
-        .watch<FeedStore>()
-        .matches
+    final store = context.watch<FeedStore>();
+    final open = store.sectionMatches
         .where((m) => m.isLive || m.phase == Phase.upcoming)
         .toList();
     return FeedList(
       emptyIcon: Icons.track_changes,
       emptyText: 'No open predictions. New ones appear automatically.',
-      children: leagueSections(open),
+      children: leagueSections(open, store.section),
     );
   }
 }
@@ -46,8 +46,10 @@ class ResultsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<FeedStore>();
-    final finished = store.matches.where((m) => m.phase == Phase.finished).toList().reversed.toList();
-    final accuracy = store.accuracy;
+    final finished = store.sectionMatches.reversed
+        .where((m) => m.phase == Phase.finished)
+        .toList();
+    final accuracy = store.accuracy[store.section];
     return FeedList(
       emptyIcon: Icons.bar_chart_rounded,
       emptyText: 'Finished matches appear here with the final result.',
@@ -64,7 +66,7 @@ class ResultsScreen extends StatelessWidget {
             ),
           ),
       ],
-      children: leagueSections(finished),
+      children: leagueSections(finished, store.section),
     );
   }
 }

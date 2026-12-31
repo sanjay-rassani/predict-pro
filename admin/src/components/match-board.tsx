@@ -1,11 +1,12 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { picksOf } from '@/lib/picks';
 import { groupByLeague, searchMatches, type LeagueGroup } from '@/lib/matches';
 import type { Match } from '@/lib/types';
 import { DeleteDialog } from './delete-dialog';
 import { Icon } from './icons';
-import { Logo, MatchClock } from './match-bits';
+import { Logo, MatchClock, PickBadge } from './match-bits';
 import { PredictionModal } from './prediction-form';
 import { fieldClass, IconButton, Note, Panel } from './ui';
 
@@ -30,12 +31,10 @@ function MatchRow({ match, onEdit, onDelete }: { match: Match; onEdit: () => voi
       <div className="flex items-center justify-end gap-2">
         {p ? (
           <>
-            <span
-              className={`whitespace-nowrap rounded-md border px-2.5 py-1 text-xs ${p.published ? 'border-blue-500/70 bg-blue-950 text-blue-100' : 'border-dashed border-amber-600 text-amber-300'}`}
-              title={p.published ? 'Visible in the app' : 'Hidden from the app'}
-            >
-              {p.published ? 'Pred' : 'Hidden'}: <b className="tabular-nums">{p.home} - {p.away}</b>
-            </span>
+            {!p.published && <span className="text-xs text-amber-300">Hidden</span>}
+            {picksOf(p).map((pick) => (
+              <PickBadge key={pick.kind} pick={pick} hidden={!p.published} />
+            ))}
             <IconButton icon="edit" label="Edit prediction" onClick={onEdit} disabled={match.phase === 'finished'} />
             <IconButton icon="trash" label="Delete prediction" danger onClick={onDelete} />
           </>

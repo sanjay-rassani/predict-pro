@@ -1,6 +1,6 @@
 # Football Predictions
 
-A private admin dashboard and a public mobile app, connected to the same database. The admin picks real matches, enters a score prediction and publishes it. The app shows only published matches, with live scores and the final Correct / Wrong result.
+A private admin dashboard and a public mobile app, connected to the same database. The admin picks real matches, adds a prediction and publishes it: the final result (1, X, 2), over or under (counted from 2.5 goals), the correct score, or any mix of the three. Each kind has its own section in the app. The app shows only published matches, with live scores, goal notifications with sound (each user can turn them off) and the final Correct / Wrong result.
 
 | Part | Folder | Built with |
 | --- | --- | --- |
@@ -38,7 +38,7 @@ HTTPS certificates are created automatically. The backend refuses to start in pr
 
 ## How it behaves
 
-- **Correct** means the exact score after 90 minutes. Extra time and penalties do not count.
+- Each kind of prediction is judged on its own, on the score after 90 minutes. Extra time and penalties do not count.
 - A prediction can be edited until the match finishes, then only deleted.
 - Live scores are requested only while a match with a prediction is on. If the API plan is running low on daily requests, updates slow down instead of stopping.
 - API-Football's Free plan covers only yesterday, today and tomorrow, with 100 requests a day. Use the PRO plan for real users.

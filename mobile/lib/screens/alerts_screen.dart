@@ -11,10 +11,25 @@ class AlertsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final goals = context.watch<FeedStore>().goals;
+    final store = context.watch<FeedStore>();
+    final goals = store.goals;
     return FeedList(
       emptyIcon: Icons.notifications_none,
       emptyText: 'Goals from the last 24 hours appear here.',
+      header: [
+        PanelBox(
+          child: SwitchListTile(
+            value: store.alertsOn,
+            onChanged: store.setAlerts,
+            secondary: Icon(store.alertsOn ? Icons.notifications_active : Icons.notifications_off),
+            title: const Text('Goal notifications'),
+            subtitle: Text(
+              store.alertsOn ? 'On, with sound' : 'Off',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+          ),
+        ),
+      ],
       children: [
         for (final goal in goals)
           PanelBox(

@@ -54,6 +54,66 @@ class AppHeader extends StatelessWidget {
   }
 }
 
+/// Lets the user choose between the three kinds of prediction.
+class SectionPicker extends StatelessWidget {
+  const SectionPicker({super.key, required this.selected, required this.onSelected});
+  final Section selected;
+  final ValueChanged<Section> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Row(
+        spacing: 8,
+        children: [
+          for (final section in Section.values)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: section == selected,
+                child: Material(
+                  color: section == selected ? AppColors.brand : AppColors.panel,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: section == selected ? const Color(0xFF5B9BFF) : AppColors.line,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onSelected(section),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          children: [
+                            Text(
+                              section.title,
+                              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                            ),
+                            Text(
+                              section.hint,
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: section == selected ? Colors.white70 : AppColors.muted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class PanelBox extends StatelessWidget {
   const PanelBox({super.key, required this.child, this.padding = EdgeInsets.zero, this.glow = false});
   final Widget child;

@@ -14,19 +14,48 @@ const SELECT_MATCH = `
          ls.halftime_home_score, ls.halftime_away_score,
          ls.fulltime_home_score, ls.fulltime_away_score,
          ls.home_team_logo_url, ls.away_team_logo_url, ls.events,
-         sp.home_score AS pred_home, sp.away_score AS pred_away, sp.published AS pred_published,
-         sp.updated_at AS pred_updated_at
+         sp.id AS pred_id, sp.home_score AS pred_home, sp.away_score AS pred_away,
+         sp.winner AS pred_winner, sp.goals AS pred_goals, sp.published AS pred_published
   FROM matches m
   LEFT JOIN live_scores ls ON ls.match_id = m.id
   LEFT JOIN score_predictions sp ON sp.match_id = m.id`;
 
 export const selectMatch = (where) => `${SELECT_MATCH} WHERE ${inCurrentMode()} AND (${where})`;
 
-function judge(row, phase) {
-  if (phase !== 'finished') return phase === 'called_off' ? 'void' : 'pending';
+export const GOALS_LINE = 2.5;
+
+/** The three kinds of prediction, each judged on its own. Kinds the admin left out are null. */
+function toPrediction(row, phase) {
+  if (!row.pred_id) return null;
+  // The score after 90 minutes. Extra time and penalties do not count.
   const home = row.fulltime_home_score ?? row.home_score;
   const away = row.fulltime_away_score ?? row.away_score;
-  return row.pred_home === home && row.pred_away === away ? 'correct' : 'wrong';
+  const judge = (isRight) => {
+    if (phase !== 'finished') return phase === 'called_off' ? 'void' : 'pending';
+    return isRight ? 'correct' : 'wrong';
+  };
+  const winner = home > away ? '1' : home < away ? '2' : 'X';
+  const goals = home + away > GOALS_LINE ? 'over' : 'under';
+  return {
+    published: row.pred_published,
+    winner: row.pred_winner && {
+      pick: row.pred_winner,
+      result: judge(row.pred_winner === winner),
+    },
+    goals: row.pred_goals && {
+      pick: row.pred_goals,
+      line: GOALS_LINE,
+      result: judge(row.pred_goals === goals),
+    },
+    score:
+      row.pred_home === null
+        ? null
+        : {
+            home: row.pred_home,
+            away: row.pred_away,
+            result: judge(row.pred_home === home && row.pred_away === away),
+          },
+  };
 }
 
 export function toMatch(row, { withEvents = false } = {}) {
@@ -52,15 +81,7 @@ export function toMatch(row, { withEvents = false } = {}) {
       row.halftime_home_score === null
         ? null
         : { home: row.halftime_home_score, away: row.halftime_away_score },
-    prediction:
-      row.pred_home === null || row.pred_home === undefined
-        ? null
-        : {
-            home: row.pred_home,
-            away: row.pred_away,
-            published: row.pred_published,
-            result: judge(row, phase),
-          },
+    prediction: toPrediction(row, phase),
   };
   if (withEvents) match.events = toEvents(row);
   return match;

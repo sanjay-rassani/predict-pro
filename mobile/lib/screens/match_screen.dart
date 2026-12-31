@@ -104,7 +104,6 @@ class _Details extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final outcome = outcomeStyle(match.outcome);
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
@@ -144,18 +143,8 @@ class _Details extends StatelessWidget {
             ],
           ),
         ),
-        PanelBox(
-          glow: outcome == null,
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Icon(outcome?.icon ?? Icons.track_changes, color: outcome?.color ?? Colors.white),
-              const SizedBox(width: 10),
-              Expanded(child: Text(outcome == null ? 'Our prediction' : 'Our prediction: ${outcome.label}')),
-              Text('${match.prediction}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
-            ],
-          ),
-        ),
+        for (final MapEntry(key: section, value: pick) in match.picks.entries)
+          _PickBox(section, pick),
         if (match.score != null)
           PanelBox(
             padding: const EdgeInsets.all(14),
@@ -171,6 +160,39 @@ class _Details extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _PickBox extends StatelessWidget {
+  const _PickBox(this.section, this.pick);
+  final Section section;
+  final Pick pick;
+
+  @override
+  Widget build(BuildContext context) {
+    final outcome = outcomeStyle(pick.outcome);
+    final note = [?pick.meaning, ?outcome?.label].join(' · ');
+    return PanelBox(
+      glow: outcome == null,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Icon(outcome?.icon ?? Icons.track_changes, color: outcome?.color ?? Colors.white),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(section.title),
+                if (note.isNotEmpty)
+                  Text(note, style: TextStyle(fontSize: 12, color: outcome?.color ?? Colors.white70)),
+              ],
+            ),
+          ),
+          Text(pick.text, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        ],
+      ),
     );
   }
 }

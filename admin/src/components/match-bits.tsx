@@ -1,5 +1,6 @@
 import type { Match, Result } from '@/lib/types';
 import { formatTime } from '@/lib/dates';
+import type { Pick } from '@/lib/picks';
 import { Icon } from './icons';
 
 export function Logo({ src, className = 'size-6' }: { src: string | null; className?: string }) {
@@ -25,22 +26,32 @@ export function MatchClock({ match }: { match: Match }) {
   return <span className="text-sm text-slate-200">{formatTime(match.kickoff)}</span>;
 }
 
-const results: Record<Exclude<Result, 'pending'>, { label: string; tone: string }> = {
-  correct: { label: 'Correct', tone: 'bg-green-900/70 text-green-300 border-green-700' },
-  wrong: { label: 'Wrong', tone: 'bg-red-950 text-red-300 border-red-800' },
-  void: { label: 'Called off', tone: 'bg-raised text-muted border-line' },
+const pickTones: Record<Result, string> = {
+  pending: 'border-blue-500/70 bg-blue-950 text-blue-100',
+  correct: 'border-green-700 bg-green-900/70 text-green-300',
+  wrong: 'border-red-800 bg-red-950 text-red-300',
+  void: 'border-line bg-raised text-muted',
 };
+const resultNames: Record<Result, string> = { pending: '', correct: 'Correct', wrong: 'Wrong', void: 'Called off' };
+
+/** One prediction, coloured by its own result. */
+export function PickBadge({ pick, hidden }: { pick: Pick; hidden?: boolean }) {
+  const title = [pick.title, resultNames[pick.result], hidden && 'Hidden from the app'].filter(Boolean).join(' · ');
+  return (
+    <span
+      title={title}
+      className={`relative inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${hidden ? 'border-dashed border-amber-600 text-amber-300' : pickTones[pick.result]}`}
+    >
+      {pick.result === 'correct' && <Icon name="check" className="size-3.5" />}
+      {pick.result === 'wrong' && <Icon name="cross" className="size-3.5" />}
+      {pick.text}
+      {resultNames[pick.result] && <span className="sr-only">{resultNames[pick.result]}</span>}
+    </span>
+  );
+}
 
 export function StatusBadge({ match }: { match: Match }) {
   if (match.phase === 'live') return <LiveBadge match={match} />;
-  const result = match.prediction?.result ?? 'pending';
-  if (result === 'pending') return <span className="text-sm text-muted">Upcoming</span>;
-  const { label, tone } = results[result];
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${tone}`}>
-      {result === 'correct' && <Icon name="check" className="size-3.5" />}
-      {result === 'wrong' && <Icon name="cross" className="size-3.5" />}
-      {label}
-    </span>
-  );
+  const label = { upcoming: 'Upcoming', finished: 'Finished', called_off: 'Called off' }[match.phase];
+  return <span className="text-sm text-muted">{label}</span>;
 }
