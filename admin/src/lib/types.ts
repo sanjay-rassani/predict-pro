@@ -11,7 +11,7 @@ export type Prediction = {
   published: boolean;
   winner: { pick: Winner; result: Result } | null;
   goals: { pick: Goals; line: number; result: Result } | null;
-  score: (Score & { result: Result }) | null;
+  giant: { pick: Winner | Goals; line: number | null; odds: number | null; result: Result } | null;
 };
 
 export type MatchEvent = {

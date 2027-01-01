@@ -35,7 +35,7 @@ Map<String, dynamic> matchJson(
     'winner': null,
     'goals': null,
     'score': null,
-    ...picks ?? {'score': {'home': 2, 'away': 1, 'result': result}},
+    ...picks ?? {'winner': {'pick': '1', 'result': result}},
   },
   'events': events,
 };
@@ -61,9 +61,9 @@ class FakeApi extends Api {
   Future<List<Goal>> goals() async => [];
   @override
   Future<Map<Section, Accuracy>> accuracy() async => const {
-    Section.winner: Accuracy(1, 1, 50),
-    Section.goals: Accuracy(0, 0, null),
-    Section.score: Accuracy(2, 1, 67),
+    Section.winner: Accuracy(2, 1, 67),
+    Section.goals: Accuracy(1, 1, 50),
+    Section.giant: Accuracy(0, 0, null),
   };
 }
 
@@ -101,7 +101,8 @@ void main() {
     await show(tester);
     expect(find.textContaining('Premier League'), findsOneWidget);
     expect(find.text('Home 1'), findsOneWidget);
-    expect(find.text('2 - 1'), findsNWidgets(2));
+    expect(find.text('1'), findsNWidgets(2));
+    expect(find.text('Correct Score'), findsNothing);
   });
 
   testWidgets('live updates change the score and show a goal alert', (tester) async {
@@ -188,33 +189,50 @@ void main() {
     api.list = [
       Match.fromJson(
         matchJson(1, picks: {
-          'winner': {'pick': '1', 'result': 'pending'},
-          'goals': {'pick': 'over', 'line': 2.5, 'result': 'pending'},
+          'goals': {'pick': 'over', 'line': 3.5, 'result': 'pending'},
         }),
       ),
       Match.fromJson(matchJson(2)),
     ];
     await show(tester);
-    expect(find.text('Home 1'), findsOneWidget);
-    expect(find.text('Home 2'), findsNothing);
+    expect(find.text('Home 1'), findsNothing);
+    expect(find.text('Home 2'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
 
     await tester.tap(find.text('Over / Under'));
     await tester.pumpAndSettle();
-    expect(find.text('Over'), findsOneWidget);
+    expect(find.text('Over 3.5'), findsOneWidget);
     expect(find.text('Home 2'), findsNothing);
 
-    await tester.tap(find.text('Correct Score'));
-    await tester.pumpAndSettle();
-    expect(find.text('Home 1'), findsNothing);
-    expect(find.text('2 - 1'), findsOneWidget);
-
     // A refresh keeps the section the user chose.
-    api.list = [api.list.first];
+    api.list = [api.list.last];
     await store.refresh();
     await tester.pumpAndSettle();
-    expect(store.section, Section.score);
+    expect(store.section, Section.goals);
     expect(find.textContaining('No matches here yet'), findsOneWidget);
+  });
+
+  testWidgets('Giant Killing shows the pick with its odds', (tester) async {
+    api.list = [
+      Match.fromJson(
+        matchJson(1, picks: {
+          'giant': {'pick': '2', 'line': null, 'odds': 4.5, 'result': 'pending'},
+        }),
+      ),
+      Match.fromJson(
+        matchJson(2, picks: {
+          'giant': {'pick': 'under', 'line': 3, 'odds': null, 'result': 'pending'},
+        }),
+      ),
+    ];
+    await show(tester);
+    // Opens on the only section that has something in it.
+    expect(store.section, Section.giant);
+    expect(find.text('4.50'), findsOneWidget);
+    expect(find.text('Under 3'), findsOneWidget);
+    await tester.tap(find.text('Home 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Away 1 to win · Odds 4.50'), findsOneWidget);
   });
 
   testWidgets('match details show every prediction with its own result', (tester) async {
@@ -222,20 +240,30 @@ void main() {
       Match.fromJson(
         matchJson(1, phase: 'finished', status: 'FT', score: {'home': 2, 'away': 0}, picks: {
           'winner': {'pick': '1', 'result': 'correct'},
-          'goals': {'pick': 'over', 'line': 2.5, 'result': 'wrong'},
+          'goals': {'pick': 'over', 'line': 3.5, 'result': 'wrong'},
         }),
       ),
     ];
     await show(tester);
     await tester.tap(find.text('Results'));
     await tester.pumpAndSettle();
-    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('67%'), findsOneWidget);
     await tester.tap(find.text('Home 1'));
     await tester.pumpAndSettle();
     expect(find.text('Home 1 to win · Correct'), findsOneWidget);
-    expect(find.text('Over'), findsOneWidget);
+    expect(find.text('Over 3.5'), findsOneWidget);
     expect(find.text('Wrong'), findsOneWidget);
-    expect(find.text('Correct Score'), findsNothing);
+  });
+
+  testWidgets('opens normally when only an old exact score is published', (tester) async {
+    api.list = [
+      Match.fromJson(
+        matchJson(1, picks: {'score': {'home': 2, 'away': 1, 'result': 'pending'}}),
+      ),
+    ];
+    await show(tester);
+    expect(store.section, Section.winner);
+    expect(find.textContaining('No matches here yet'), findsOneWidget);
   });
 
   testWidgets('offers a retry when offline', (tester) async {

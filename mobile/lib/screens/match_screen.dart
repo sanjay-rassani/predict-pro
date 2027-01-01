@@ -172,7 +172,7 @@ class _PickBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final outcome = outcomeStyle(pick.outcome);
-    final note = [?pick.meaning, ?outcome?.label].join(' · ');
+    final note = [?pick.meaning, if (pick.odds != null) 'Odds ${pick.odds}', ?outcome?.label].join(' · ');
     return PanelBox(
       glow: outcome == null,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

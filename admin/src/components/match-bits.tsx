@@ -32,7 +32,7 @@ const pickTones: Record<Result, string> = {
   wrong: 'border-red-800 bg-red-950 text-red-300',
   void: 'border-line bg-raised text-muted',
 };
-const resultNames: Record<Result, string> = { pending: '', correct: 'Correct', wrong: 'Wrong', void: 'Called off' };
+const resultNames: Record<Result, string> = { pending: '', correct: 'Correct', wrong: 'Wrong', void: 'Void' };
 
 /** One prediction, coloured by its own result. */
 export function PickBadge({ pick, hidden }: { pick: Pick; hidden?: boolean }) {

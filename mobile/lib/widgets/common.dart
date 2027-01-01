@@ -171,7 +171,7 @@ class LivePill extends StatelessWidget {
 ({String label, Color color, IconData icon})? outcomeStyle(Outcome outcome) => switch (outcome) {
   Outcome.correct => (label: 'Correct', color: AppColors.correct, icon: Icons.check_circle),
   Outcome.wrong => (label: 'Wrong', color: AppColors.live, icon: Icons.cancel),
-  Outcome.calledOff => (label: 'Called off', color: AppColors.muted, icon: Icons.block),
+  Outcome.calledOff => (label: 'Void', color: AppColors.muted, icon: Icons.block),
   Outcome.pending => null,
 };
 

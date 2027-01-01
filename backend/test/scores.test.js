@@ -122,7 +122,16 @@ describe('Score predictions', () => {
       { score: { home: 2 } },
       { winner: 'x' },
       { winner: 1 },
-      { goals: 'over 2.5' },
+      { goals: 'over' },
+      { goals: { pick: 'over' } },
+      { goals: { pick: 'over', line: '2.5' } },
+      { goals: { pick: 'over', line: 2.25 } },
+      { goals: { pick: 'over', line: 0 } },
+      { goals: { pick: '1', line: 2.5 } },
+      { giant: {} },
+      { giant: { pick: 'over' } },
+      { giant: { pick: '2', odds: 1 } },
+      { giant: { pick: '2', odds: '4.5' } },
     ]) {
       assert.equal((await admin('put', `/predictions/${matchId}`).send(body)).status, 400);
     }
@@ -159,12 +168,13 @@ describe('Score predictions', () => {
     assert.deepEqual((await request(server).get('/feed/accuracy')).body.data, {
       winner: { correct: 0, wrong: 0, percent: null },
       goals: { correct: 0, wrong: 0, percent: null },
+      giant: { correct: 0, wrong: 0, percent: null },
       score: { correct: 2, wrong: 1, percent: 67 },
     });
   });
 
   it('judges the final result, the goals and the exact score separately', async () => {
-    const picks = { winner: '1', goals: 'over', score: { home: 2, away: 1 } };
+    const picks = { winner: '1', goals: { pick: 'over', line: 2.5 }, score: { home: 2, away: 1 } };
     const cases = [
       // state, then the expected winner, goals and score results
       [{ status: 'FT', home: 2, away: 1 }, ['correct', 'correct', 'correct']],
@@ -200,16 +210,57 @@ describe('Score predictions', () => {
 
   it('recognises a draw and under 2.5 goals', async () => {
     const { matchId } = await saveFixture(fixture(1));
-    await admin('put', `/predictions/${matchId}`).send({ winner: 'X', goals: 'under' });
+    await admin('put', `/predictions/${matchId}`).send({
+      winner: 'X',
+      goals: { pick: 'under', line: 2.5 },
+    });
     await saveFixture(fixture(1, { status: 'FT', home: 1, away: 1 }));
     const { prediction } = (await feed())[0];
     assert.equal(prediction.winner.result, 'correct');
     assert.equal(prediction.goals.result, 'correct');
   });
 
+  it('uses the goals line the admin typed', async () => {
+    const cases = [
+      // pick, line, home, away, expected
+      ['under', 3.5, 2, 1, 'correct'],
+      ['under', 3.5, 2, 2, 'wrong'],
+      ['over', 1.5, 1, 1, 'correct'],
+      ['over', 3, 2, 1, 'void'],
+      ['over', 3, 2, 2, 'correct'],
+    ];
+    for (const [i, [pick, line, home, away, expected]] of cases.entries()) {
+      const { matchId } = await saveFixture(fixture(i + 1));
+      const body = { goals: { pick, line }, giant: { pick, line, odds: 4.5 } };
+      assert.equal((await admin('put', `/predictions/${matchId}`).send(body)).status, 200);
+      await saveFixture(fixture(i + 1, { status: 'FT', home, away }));
+      const { prediction } = (await request(server).get(`/feed/matches/${matchId}`)).body.data;
+      assert.deepEqual(prediction.goals, { pick, line, result: expected });
+      assert.deepEqual(prediction.giant, { pick, line, odds: 4.5, result: expected });
+    }
+    const accuracy = (await request(server).get('/feed/accuracy')).body.data;
+    assert.deepEqual(accuracy.giant, { correct: 3, wrong: 1, percent: 75 });
+  });
+
+  it('judges a Giant Killing 1, X or 2, and locks its odds after the match', async () => {
+    const { matchId } = await saveFixture(fixture(1));
+    const save = (giant) => admin('put', `/predictions/${matchId}`).send({ giant });
+    assert.equal((await save({ pick: '2', odds: 4.5 })).status, 200);
+    await saveFixture(fixture(1, { status: 'FT', home: 0, away: 1 }));
+    const { giant } = (await feed())[0].prediction;
+    assert.deepEqual(giant, { pick: '2', line: null, odds: 4.5, result: 'correct' });
+    assert.equal((await save({ pick: '2', odds: 9 })).status, 400);
+    assert.equal((await save({ pick: '2', odds: 4.5 })).status, 200);
+  });
+
   it('accepts any one kind alone, and removes a kind that is left out', async () => {
     const { matchId } = await saveFixture(fixture(1));
-    const kinds = { winner: 'X', goals: 'under', score: { home: 1, away: 1 } };
+    const kinds = {
+      winner: 'X',
+      goals: { pick: 'under', line: 2.5 },
+      giant: { pick: '2' },
+      score: { home: 1, away: 1 },
+    };
     for (const [kind, value] of Object.entries(kinds)) {
       const res = await admin('put', `/predictions/${matchId}`).send({ [kind]: value });
       assert.equal(res.status, 200);
@@ -229,17 +280,20 @@ describe('Score predictions', () => {
 
   it('can hide a finished prediction, but not change any part of it', async () => {
     const { matchId } = await saveFixture(fixture(1));
-    await admin('put', `/predictions/${matchId}`).send({ winner: '1', goals: 'over' });
+    await admin('put', `/predictions/${matchId}`).send({
+      winner: '1',
+      goals: { pick: 'over', line: 2.5 },
+    });
     await saveFixture(fixture(1, { status: 'FT', home: 0, away: 0 }));
     for (const change of [
-      { winner: 'X', goals: 'over' },
-      { winner: '1', goals: 'under' },
+      { winner: 'X', goals: { pick: 'over', line: 2.5 } },
+      { winner: '1', goals: { pick: 'under', line: 2.5 } },
       { winner: '1' },
-      { winner: '1', goals: 'over', score: { home: 0, away: 0 } },
+      { winner: '1', goals: { pick: 'over', line: 2.5 }, score: { home: 0, away: 0 } },
     ]) {
       assert.equal((await admin('put', `/predictions/${matchId}`).send(change)).status, 400);
     }
-    const hide = { winner: '1', goals: 'over', published: false };
+    const hide = { winner: '1', goals: { pick: 'over', line: 2.5 }, published: false };
     assert.equal((await admin('put', `/predictions/${matchId}`).send(hide)).status, 200);
     assert.equal((await feed()).length, 0);
   });

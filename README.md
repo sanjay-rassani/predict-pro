@@ -1,6 +1,6 @@
 # Football Predictions
 
-A private admin dashboard and a public mobile app, connected to the same database. The admin picks real matches, adds a prediction and publishes it: the final result (1, X, 2), over or under (counted from 2.5 goals), the correct score, or any mix of the three. Each kind has its own section in the app. The app shows only published matches, with live scores, goal notifications with sound (each user can turn them off) and the final Correct / Wrong result.
+A private admin dashboard and a public mobile app, connected to the same database. The admin picks real matches, adds a prediction and publishes it: the final result (1, X, 2), over or under any number of goals, a Giant Killing (a surprise, with odds), or any mix of the three. Each kind has its own section in the app. The app shows only published matches, with live scores, goal notifications with sound (each user can turn them off) and the final Correct / Wrong result.
 
 | Part | Folder | Built with |
 | --- | --- | --- |

@@ -43,22 +43,67 @@ function parseGoals(value, label) {
   return value;
 }
 
-/** Reads the three kinds of prediction. Each one is optional, but one is needed. */
-function parsePicks({ winner = null, goals = null, score = null }) {
-  if (winner !== null && !['1', 'X', '2'].includes(winner)) {
+const WINNERS = ['1', 'X', '2'];
+const OVER_UNDER = ['over', 'under'];
+
+/** A goals line such as 2.5 or 3. Steps of a half, so every result is clear. */
+function parseLine(value) {
+  if (typeof value !== 'number' || value < 0.5 || value > 20 || !Number.isInteger(value * 2)) {
+    throw badRequest('The number of goals must be from 0.5 to 20, in steps of 0.5');
+  }
+  return value;
+}
+
+function parseOdds(value) {
+  if (typeof value !== 'number' || !(value >= 1.01 && value <= 1000)) {
+    throw badRequest('Odds must be a number from 1.01 to 1000');
+  }
+  return Math.round(value * 100) / 100;
+}
+
+function parseGiant({ pick, line = null, odds = null }) {
+  if (!WINNERS.includes(pick) && !OVER_UNDER.includes(pick)) {
+    throw badRequest('Giant Killing must be 1, X, 2, over or under');
+  }
+  return {
+    giant: pick,
+    giantLine: OVER_UNDER.includes(pick) ? parseLine(line) : null,
+    giantOdds: odds === null ? null : parseOdds(odds),
+  };
+}
+
+/** Reads the kinds of prediction. Each one is optional, but one is needed. */
+function parsePicks({ winner = null, goals = null, giant = null, score = null }) {
+  if (winner !== null && !WINNERS.includes(winner)) {
     throw badRequest('Final result must be 1, X or 2');
   }
-  if (goals !== null && !['over', 'under'].includes(goals)) {
+  if (goals !== null && !OVER_UNDER.includes(goals.pick)) {
     throw badRequest('Goals must be over or under');
   }
-  if (winner === null && goals === null && score === null) {
+  if (winner === null && goals === null && giant === null && score === null) {
     throw badRequest('Choose at least one prediction');
   }
   return {
     winner,
-    goals,
+    goals: goals && goals.pick,
+    goalsLine: goals && parseLine(goals.line),
+    ...(giant ? parseGiant(giant) : { giant: null, giantLine: null, giantOdds: null }),
     home: score === null ? null : parseGoals(score.home, 'Home score'),
     away: score === null ? null : parseGoals(score.away, 'Away score'),
+  };
+}
+
+/** The saved prediction in the same shape as `parsePicks`, to compare the two. */
+function savedPicks({ winner, goals, giant, score }) {
+  return {
+    winner: winner?.pick ?? null,
+    goals: goals?.pick ?? null,
+    goalsLine: goals?.line ?? null,
+    giant: giant?.pick ?? null,
+    giantLine: giant?.line ?? null,
+    giantOdds: giant?.odds ?? null,
+    home: score?.home ?? null,
+    away: score?.away ?? null,
   };
 }
 
@@ -132,29 +177,40 @@ async function getMatch(id, options) {
 
 export async function savePrediction(matchIdParam, body = {}) {
   const matchId = parseId(matchIdParam);
-  const { winner, goals, home, away } = parsePicks(body);
+  const picks = parsePicks(body);
   const published = body.published ?? true;
   if (typeof published !== 'boolean') throw badRequest('published must be true or false');
 
   const match = await getMatch(matchId);
   const old = match.prediction;
   const samePicks =
-    old !== null &&
-    (old.winner?.pick ?? null) === winner &&
-    (old.goals?.pick ?? null) === goals &&
-    (old.score?.home ?? null) === home &&
-    (old.score?.away ?? null) === away;
+    old !== null && Object.entries(savedPicks(old)).every(([key, value]) => picks[key] === value);
   // Changing a prediction afterwards would make the public Correct/Wrong record meaningless.
   if (match.phase === 'finished' && !samePicks) {
     throw badRequest('This match has finished, so its prediction can no longer be changed');
   }
   await pool.query(
-    `INSERT INTO score_predictions (match_id, winner, goals, home_score, away_score, published)
-     VALUES ($1, $2, $3, $4, $5, $6)
+    `INSERT INTO score_predictions
+       (match_id, winner, goals, goals_line, giant, giant_line, giant_odds,
+        home_score, away_score, published)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (match_id) DO UPDATE SET winner = EXCLUDED.winner, goals = EXCLUDED.goals,
+       goals_line = EXCLUDED.goals_line, giant = EXCLUDED.giant,
+       giant_line = EXCLUDED.giant_line, giant_odds = EXCLUDED.giant_odds,
        home_score = EXCLUDED.home_score, away_score = EXCLUDED.away_score,
        published = EXCLUDED.published, updated_at = NOW()`,
-    [matchId, winner, goals, home, away, published],
+    [
+      matchId,
+      picks.winner,
+      picks.goals,
+      picks.goalsLine,
+      picks.giant,
+      picks.giantLine,
+      picks.giantOdds,
+      picks.home,
+      picks.away,
+      published,
+    ],
   );
   emitFeedChanged();
   return getMatch(matchId);
@@ -184,7 +240,7 @@ export async function listPredictions() {
 
 /** Correct and wrong picks, for each kind of prediction. */
 function countResults(matches) {
-  const kinds = ['winner', 'goals', 'score'].map((kind) => {
+  const kinds = ['winner', 'goals', 'giant', 'score'].map((kind) => {
     const count = (result) => matches.filter((m) => m.prediction[kind]?.result === result).length;
     const [correct, wrong] = [count('correct'), count('wrong')];
     const total = correct + wrong;

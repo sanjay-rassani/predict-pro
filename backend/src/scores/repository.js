@@ -15,16 +15,19 @@ const SELECT_MATCH = `
          ls.fulltime_home_score, ls.fulltime_away_score,
          ls.home_team_logo_url, ls.away_team_logo_url, ls.events,
          sp.id AS pred_id, sp.home_score AS pred_home, sp.away_score AS pred_away,
-         sp.winner AS pred_winner, sp.goals AS pred_goals, sp.published AS pred_published
+         sp.winner AS pred_winner, sp.goals AS pred_goals, sp.goals_line AS pred_goals_line,
+         sp.giant AS pred_giant, sp.giant_line AS pred_giant_line, sp.giant_odds AS pred_giant_odds,
+         sp.published AS pred_published
   FROM matches m
   LEFT JOIN live_scores ls ON ls.match_id = m.id
   LEFT JOIN score_predictions sp ON sp.match_id = m.id`;
 
 export const selectMatch = (where) => `${SELECT_MATCH} WHERE ${inCurrentMode()} AND (${where})`;
 
-export const GOALS_LINE = 2.5;
+// PostgreSQL returns decimals as text.
+const toNumber = (value) => (value === null ? null : Number(value));
 
-/** The three kinds of prediction, each judged on its own. Kinds the admin left out are null. */
+/** The kinds of prediction, each judged on its own. Kinds the admin left out are null. */
 function toPrediction(row, phase) {
   if (!row.pred_id) return null;
   // The score after 90 minutes. Extra time and penalties do not count.
@@ -35,17 +38,30 @@ function toPrediction(row, phase) {
     return isRight ? 'correct' : 'wrong';
   };
   const winner = home > away ? '1' : home < away ? '2' : 'X';
-  const goals = home + away > GOALS_LINE ? 'over' : 'under';
+  const judgePick = (pick, line) => {
+    if (line === null) return judge(pick === winner);
+    // Exactly on the line, such as 3 goals with "over 3": neither right nor wrong.
+    if (phase === 'finished' && home + away === line) return 'void';
+    return judge(pick === (home + away > line ? 'over' : 'under'));
+  };
+  const goalsLine = toNumber(row.pred_goals_line);
+  const giantLine = toNumber(row.pred_giant_line);
   return {
     published: row.pred_published,
     winner: row.pred_winner && {
       pick: row.pred_winner,
-      result: judge(row.pred_winner === winner),
+      result: judgePick(row.pred_winner, null),
     },
     goals: row.pred_goals && {
       pick: row.pred_goals,
-      line: GOALS_LINE,
-      result: judge(row.pred_goals === goals),
+      line: goalsLine,
+      result: judgePick(row.pred_goals, goalsLine),
+    },
+    giant: row.pred_giant && {
+      pick: row.pred_giant,
+      line: giantLine,
+      odds: toNumber(row.pred_giant_odds),
+      result: judgePick(row.pred_giant, giantLine),
     },
     score:
       row.pred_home === null

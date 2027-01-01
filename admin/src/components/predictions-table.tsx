@@ -35,7 +35,7 @@ export function PredictionsTable({ matches, onChanged, limit }: { matches: Match
           <table className="w-full min-w-[760px] text-sm">
             <thead className="bg-raised text-slate-200">
               <tr>
-                {['#', 'Date', 'Match', 'Final Result', 'Over / Under', 'Correct Score', 'Score', 'Status', 'Visible', 'Action'].map((h) => (
+                {['#', 'Date', 'Match', 'Final Result', 'Over / Under', 'Giant Killing', 'Score', 'Status', 'Visible', 'Action'].map((h) => (
                   <th key={h} className="border border-line px-3 py-2 font-medium">{h}</th>
                 ))}
               </tr>
@@ -46,7 +46,7 @@ export function PredictionsTable({ matches, onChanged, limit }: { matches: Match
                   <td className="text-muted">{i + 1}</td>
                   <td className="whitespace-nowrap">{dayKey(m.kickoff)}</td>
                   <td className="text-left">{matchName(m)}</td>
-                  {(['winner', 'goals', 'score'] as const).map((kind) => {
+                  {(['winner', 'goals', 'giant'] as const).map((kind) => {
                     const pick = picksOf(m.prediction).find((p) => p.kind === kind);
                     return <td key={kind}>{pick ? <PickBadge pick={pick} /> : <span className="text-muted">-</span>}</td>;
                   })}

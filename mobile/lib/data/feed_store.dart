@@ -107,7 +107,10 @@ class FeedStore extends ChangeNotifier {
         _sectionChosen = true;
         _section = Section.values.firstWhere(
           (s) => matches.any((m) => m.picks.containsKey(s) && m.phase != Phase.finished),
-          orElse: () => Section.values.firstWhere((s) => matches.any((m) => m.picks.containsKey(s))),
+          orElse: () => Section.values.firstWhere(
+            (s) => matches.any((m) => m.picks.containsKey(s)),
+            orElse: () => Section.winner,
+          ),
         );
       }
     } on ParallelWaitError catch (e) {
