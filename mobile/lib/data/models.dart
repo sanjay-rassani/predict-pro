@@ -6,7 +6,7 @@ enum Outcome { pending, correct, wrong, calledOff }
 enum Section {
   winner('Final Result', '1  X  2'),
   goals('Over / Under', 'Goals'),
-  score('Correct Score', 'like 2 - 1');
+  giant('Giant Killing', 'Surprises');
 
   const Section(this.title, this.hint);
   final String title;
@@ -14,12 +14,15 @@ enum Section {
 }
 
 class Pick {
-  const Pick(this.text, this.outcome, {this.meaning});
+  const Pick(this.text, this.outcome, {this.meaning, this.odds});
   final String text;
   final Outcome outcome;
 
   /// Explains a short pick such as "1".
   final String? meaning;
+
+  /// Ready to show, such as "4.50".
+  final String? odds;
 }
 
 class Score {
@@ -174,26 +177,26 @@ class Match {
       'void' => Outcome.calledOff,
       _ => Outcome.pending,
     };
-    final winner = json['winner'];
-    final goals = json['goals'];
-    final score = json['score'];
+    Pick? pick(dynamic json) {
+      if (json == null) return null;
+      final value = json['pick'] as String;
+      final line = json['line'] as num?;
+      final odds = json['odds'] as num?;
+      return Pick(
+        line == null ? value : '${value == 'over' ? 'Over' : 'Under'} $line',
+        outcome(json),
+        meaning: switch (value) {
+          '1' => '${home.name} to win',
+          '2' => '${away.name} to win',
+          'X' => 'Draw',
+          _ => null,
+        },
+        odds: odds?.toStringAsFixed(2),
+      );
+    }
+
     return {
-      if (winner != null)
-        Section.winner: Pick(
-          winner['pick'] as String,
-          outcome(winner),
-          meaning: switch (winner['pick']) {
-            '1' => '${home.name} to win',
-            '2' => '${away.name} to win',
-            _ => 'Draw',
-          },
-        ),
-      if (goals != null)
-        Section.goals: Pick(
-          goals['pick'] == 'over' ? 'Over' : 'Under',
-          outcome(goals),
-        ),
-      if (score != null) Section.score: Pick('${Score.parse(score)}', outcome(score)),
+      for (final section in Section.values) section: ?pick(json[section.name]),
     };
   }
 }

@@ -216,7 +216,7 @@ class PredictionPill extends StatelessWidget {
     final outcome = outcomeStyle(pick.outcome);
     final color = outcome?.color ?? const Color(0xFF5B9BFF);
     return Semantics(
-      label: 'Prediction ${pick.text}${outcome == null ? '' : ', ${outcome.label}'}',
+      label: 'Prediction ${pick.text}${pick.odds == null ? '' : ', odds ${pick.odds}'}${outcome == null ? '' : ', ${outcome.label}'}',
       excludeSemantics: true,
       child: Container(
         width: 60,
@@ -236,6 +236,11 @@ class PredictionPill extends StatelessWidget {
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
               ),
             ),
+            if (pick.odds != null)
+              Text(
+                pick.odds!,
+                style: const TextStyle(fontSize: 11, color: AppColors.sky, fontWeight: FontWeight.w700),
+              ),
           ],
         ),
       ),
